@@ -29,12 +29,16 @@ la voûte, des cœurs et étincelles accompagnent les combos.
 - Fichier unique `index.html`, aucun build. Interface en français, mobile/tablette/desktop.
 - Three.js 0.170 (modules ES, importmap jsDelivr épinglé), bloom doux, FXAA, ACES,
   environnement PMREM, ombres douces, qualité adaptative selon les performances.
-- Modèle des pieds 100 % procédural : corps du pied en sections paramétriques
-  (voûte plantaire creusée, cou-de-pied galbé, cheville fine, coussinets rosés),
-  orteils effilés articulés avec ongles vernis glossy, peau PBR avec brillance
-  d'huile de massage et micro-détail procédural.
+- Modèle des pieds v2 sculpté en champ de distance signé (SDF) : ellipsoïdes et
+  capsules effilées fusionnés en union lisse (talon, voûte creusée par soustraction,
+  cou-de-pied galbé, chevilles fines, malléoles, tendon d'Achille, mollets),
+  maillage surface nets, normales analytiques, occlusion et teintes rosées cuites
+  dans les couleurs de sommet, orteils longs et fins séparés par des sillons,
+  ongles en amande vernis glossy épousant le bout des orteils, peau PBR avec
+  brillance d'huile de massage. Les pieds présentent leurs plantes quand on masse
+  la voûte ou les coussinets.
 - Déformation élastique du malaxage calculée sur le maillage (enfoncement + renflement
   + rebond), zones sensibles, reconnaissance de gestes (circulaire / pétrir / caresse).
 - Sons synthétisés WebAudio (ambiance spa, frottements, tintements de combo, soupirs).
 - Aucun backend : score et record en `localStorage`.
-- Marqueur de version : `DESIGN_VERSION = "spa-pieds-v1"`.
+- Marqueur de version : `DESIGN_VERSION = "spa-pieds-v2"`.

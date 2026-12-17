@@ -86,6 +86,7 @@
 </head>
 <body>
 <div id="scene"></div>
+<div id="chargement" style="position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:#f7ecda;font-family:Georgia,serif;font-size:20px;color:#7a4a2b">🌹 Préparation du spa…</div>
 
 <div id="barre-haut" class="panneau">
   <div id="titre">Spa <span class="or">Massage Pieds</span> 3D</div>
@@ -159,7 +160,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-const DESIGN_VERSION = "spa-pieds-v1";
+const DESIGN_VERSION = "spa-pieds-v2";
 const $ = id => document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -187,15 +188,15 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.16;
 
 /* Lumière du jour dorée, comme la référence */
-const soleil = new THREE.DirectionalLight(0xffdfae, 2.7);
-soleil.position.set(-5.5, 8, 3.5);
+const soleil = new THREE.DirectionalLight(0xffe2ba, 3.6);
+soleil.position.set(-5, 5.2, 2.6);
 soleil.castShadow = true;
 soleil.shadow.mapSize.set(2048, 2048);
 soleil.shadow.camera.left=-6; soleil.shadow.camera.right=6;
 soleil.shadow.camera.top=6; soleil.shadow.camera.bottom=-6;
 soleil.shadow.camera.far=25; soleil.shadow.bias=-0.0004; soleil.shadow.radius=4;
 scene.add(soleil);
-scene.add(new THREE.HemisphereLight(0xfff4e0, 0xcbb091, 0.34));
+scene.add(new THREE.HemisphereLight(0xfff6e8, 0xd9bfa2, 0.32));
 const remplissage = new THREE.DirectionalLight(0xfff0dd, 0.22);
 remplissage.position.set(-6, 4, 6); scene.add(remplissage);
 const bougieLumiere = new THREE.PointLight(0xffb45e, 6, 9, 2);
@@ -293,249 +294,286 @@ const texVapeur = spriteCanvas(g=>{
 });
 
 /* ================= Matériaux ================= */
-const TEINTES_PEAU = ['#f0bd8e','#e2a173','#d18f5c','#ad7142','#7f4e2c'];
+const TEINTES_PEAU = ['#f2c49c','#e3a078','#cf8a5a','#a96f42','#7c4c2a'];
 const VERNIS = [
   {nom:'Rouge vif', c:'#c40024'}, {nom:'Rose', c:'#f2789f'}, {nom:'Corail', c:'#ff6f61'},
   {nom:'Bordeaux', c:'#7b1030'}, {nom:'Nude', c:'#e8bfa5'}, {nom:'Blanc nacré', c:'#fdf6ec'},
   {nom:'Turquoise', c:'#12b5a5'}, {nom:'Sans vernis', c:'#f3c6b3'}
 ];
 const matPeau = new THREE.MeshPhysicalMaterial({
-  color: TEINTES_PEAU[1], roughness: 0.48, metalness: 0,
-  clearcoat: 0.06, clearcoatRoughness: 0.45,          /* brillance d'huile de massage */
-  sheen: 0.15, sheenColor: new THREE.Color(0xffb9a0), sheenRoughness: 0.6, /* subsurface feinte */
-  bumpMap: texPeau, bumpScale: 0.08,
-  vertexColors: true, envMapIntensity: 0.07, specularIntensity: 0.25
+  color: TEINTES_PEAU[1], roughness: 0.44, metalness: 0,
+  clearcoat: 0.30, clearcoatRoughness: 0.48,          /* brillance d'huile de massage */
+  sheen: 0.55, sheenColor: new THREE.Color(0xffb59a), sheenRoughness: 0.55, /* subsurface feinte */
+  bumpMap: texPeau, bumpScale: 0.12,
+  vertexColors: true, envMapIntensity: 0.15, specularIntensity: 0.5
 });
 const matOngle = new THREE.MeshPhysicalMaterial({
   color: VERNIS[0].c, roughness: 0.08, metalness: 0,
-  clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.5  /* vernis glossy */
+  clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.6, side: THREE.DoubleSide  /* vernis glossy */
 });
 const matOr = new THREE.MeshStandardMaterial({color:0xd9a94e, metalness:1, roughness:0.24, envMapIntensity:1.6});
 
-/* ================= Construction géométrique ================= */
-/* Interpolation douce (Catmull-Rom 1D) sur des points-clés [x, valeur] */
-function profil(cles){
-  return x=>{
-    if(x<=cles[0][0]) return cles[0][1];
-    if(x>=cles[cles.length-1][0]) return cles[cles.length-1][1];
-    let i=0; while(cles[i+1][0]<x) i++;
-    const p0=cles[Math.max(0,i-1)], p1=cles[i], p2=cles[i+1], p3=cles[Math.min(cles.length-1,i+2)];
-    const t=(x-p1[0])/(p2[0]-p1[0]);
-    const v0=p0[1],v1=p1[1],v2=p2[1],v3=p3[1];
-    return 0.5*((2*v1)+(-v0+v2)*t+(2*v0-5*v1+4*v2-v3)*t*t+(-v0+3*v1-3*v2+v3)*t*t*t);
-  };
+/* ================= Modèle des pieds v2 : sculpture SDF =================
+   Le pied est sculpté comme une forme organique continue : champ de
+   distance signé (ellipsoïdes + capsules effilées fusionnés en union
+   lisse, voûte creusée par soustraction, plante aplanie), maillé par
+   surface nets, normales analytiques (gradient du champ), couleurs de
+   sommet (plante rosée, occlusion cuite, veines dorsales subtiles).
+   Coordonnées anatomiques : x + = côté externe (petit orteil),
+   z talon(-) → orteils(+), y haut, plante à y≈0.                     */
+const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
+function ellSDF(x,y,z,cx,cy,cz,rx,ry,rz,rotX=0){
+  let px=x-cx, py=y-cy, pz=z-cz;
+  if(rotX){ const c=Math.cos(rotX), s=Math.sin(rotX); const ny=py*c+pz*s, nz=-py*s+pz*c; py=ny; pz=nz; }
+  const k0=Math.sqrt((px/rx)**2+(py/ry)**2+(pz/rz)**2);
+  const k1=Math.sqrt((px/(rx*rx))**2+(py/(ry*ry))**2+(pz/(rz*rz))**2);
+  return k1===0 ? -Math.min(rx,ry,rz) : k0*(k0-1)/k1;
 }
-/* Maillage par anneaux successifs (loft), avec couleurs de sommet */
-function maillageAnneaux(anneaux, couleurs){
-  const parAnneau = anneaux[0].length;
-  const pos=[], col=[], uv=[], idx=[];
-  anneaux.forEach((anneau,i)=>{
-    anneau.forEach((p,j)=>{
-      pos.push(p.x,p.y,p.z);
-      const c = couleurs ? couleurs[i][j] : [1,1,1];
-      col.push(c[0],c[1],c[2]);
-      uv.push(j/(parAnneau-1), i/(anneaux.length-1));
-    });
-  });
-  for(let i=0;i<anneaux.length-1;i++) for(let j=0;j<parAnneau-1;j++){
-    const a=i*parAnneau+j, b=a+1, c=a+parAnneau, d=c+1;
-    idx.push(a,c,b, b,c,d);
+function capSDF(x,y,z,ax,ay,az,bx,by,bz,ra,rb){
+  const pax=x-ax,pay=y-ay,paz=z-az,bax=bx-ax,bay=by-ay,baz=bz-az;
+  const h=clamp((pax*bax+pay*bay+paz*baz)/(bax*bax+bay*bay+baz*baz),0,1);
+  const dx=pax-bax*h, dy=pay-bay*h, dz=paz-baz*h;
+  return Math.sqrt(dx*dx+dy*dy+dz*dz)-lerp(ra,rb,h);
+}
+function smin(a,b,k){ const h=clamp(0.5+0.5*(b-a)/k,0,1); return lerp(b,a,h)-k*h*(1-h); }
+function smax(a,b,k){ return -smin(-a,-b,k); }
+
+/* Orteils : xBase, xBout, zBase, zBout, yBase, yBout, rBase, rBout */
+const ORTEILS=[
+  [-0.262,-0.292,1.14,1.90,0.205,0.146,0.120,0.096],
+  [-0.090,-0.096,1.22,2.04,0.190,0.132,0.089,0.068],
+  [ 0.066, 0.070,1.21,1.96,0.183,0.129,0.083,0.064],
+  [ 0.204, 0.224,1.16,1.83,0.172,0.124,0.076,0.059],
+  [ 0.320, 0.350,1.06,1.64,0.158,0.118,0.066,0.051]
+];
+function piedSDF(x,y,z){
+  let d = ellSDF(x,y,z, 0,0.29,-1.00, 0.272,0.285,0.44);                    // talon
+  d = smin(d, ellSDF(x,y,z, 0,0.26,-0.30, 0.300,0.265,0.78, 0.06), 0.14);   // médio-pied
+  d = smin(d, ellSDF(x,y,z, 0,0.22,0.78, 0.340,0.205,0.70), 0.13);          // avant-pied
+  d = smin(d, ellSDF(x,y,z,-0.21,0.20,1.12, 0.20,0.185,0.39), 0.09);        // coussinet interne
+  d = smin(d, ellSDF(x,y,z, 0.22,0.19,1.06, 0.185,0.17,0.37), 0.09);        // coussinet externe
+  d = smin(d, ellSDF(x,y,z, 0,0.425,-0.18, 0.26,0.25,0.98, 0.30), 0.12);    // cou-de-pied
+  d = smin(d, ellSDF(x,y,z, 0,0.66,-0.86, 0.242,0.325,0.34), 0.11);         // cheville
+  d = smin(d, ellSDF(x,y,z,-0.215,0.55,-0.90, 0.064,0.098,0.115), 0.045);    // malléole interne
+  d = smin(d, ellSDF(x,y,z, 0.215,0.47,-0.94, 0.064,0.092,0.105), 0.045);    // malléole externe
+  d = smin(d, capSDF(x,y,z, 0,0.32,-1.20, 0,1.00,-1.38, 0.195,0.185), 0.10);// tendon d'Achille
+  d = smin(d, capSDF(x,y,z, 0,0.78,-1.02, 0,1.95,-2.25, 0.224,0.30), 0.13); // mollet
+  d = smin(d, capSDF(x,y,z, 0,1.80,-2.08, 0,2.95,-3.55, 0.305,0.325), 0.12);// mollet haut
+  d = smin(d, ellSDF(x,y,z, 0,1.52,-2.06, 0.25,0.52,0.34, 0.52), 0.10);      // galbe du mollet
+  for(const t of ORTEILS){
+    const [ub,ut,zb,zt,yb,yt,rb,rt]=t;
+    const um=lerp(ub,ut,0.55), zm=lerp(zb,zt,0.55), ym=lerp(yb,yt,0.5)+0.018, rm=lerp(rb,rt,0.55);
+    d = smin(d, capSDF(x,y,z, ub,yb,zb-0.22, um,ym,zm, rb*1.06, rm), 0.055);
+    d = smin(d, capSDF(x,y,z, um,ym,zm, ut,yt,zt, rm, rt*0.82), 0.035);
+    d = smin(d, ellSDF(x,y,z, um,ym+rm*0.34,zm, rm*0.92,rm*0.50,rm*1.15), 0.03); // articulation
+  }
+  for(let gi=0;gi<4;gi++){ /* sillons entre orteils */
+    const a=ORTEILS[gi], b=ORTEILS[gi+1];
+    const gu=(a[1]+b[1])/2, gz0=Math.max(a[2],b[2])+0.34, gz1=Math.min(a[3],b[3])-0.08;
+    d = smax(d, -ellSDF(x,y,z, gu,0.19,(gz0+gz1)/2, 0.021,0.125,(gz1-gz0)/2), 0.022);
+  }
+  d = smax(d, -ellSDF(x,y,z,-0.20,-0.20,0.02, 0.36,0.32,0.82), 0.10);       // voûte plantaire
+  d = smax(d, 0.012-y, 0.035);                                               // plante aplanie
+  return d;
+}
+
+/* Maillage surface nets + normales analytiques + couleurs de sommet */
+function maillageSDF(sdf, min, max, cell){
+  const nx=Math.ceil((max[0]-min[0])/cell)+1, ny=Math.ceil((max[1]-min[1])/cell)+1, nz=Math.ceil((max[2]-min[2])/cell)+1;
+  const vals=new Float32Array(nx*ny*nz);
+  const idx=(i,j,k)=>i+nx*(j+ny*k);
+  for(let k=0;k<nz;k++)for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)
+    vals[idx(i,j,k)]=sdf(min[0]+i*cell, min[1]+j*cell, min[2]+k*cell);
+  const cellVert=new Int32Array((nx-1)*(ny-1)*(nz-1)).fill(-1);
+  const cidx=(i,j,k)=>i+(nx-1)*(j+(ny-1)*k);
+  const pos=[];
+  const corner=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
+  const edges=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+  for(let k=0;k<nz-1;k++)for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
+    const cv=corner.map(c=>vals[idx(i+c[0],j+c[1],k+c[2])]);
+    let inside=0; for(const v of cv) if(v<0) inside++;
+    if(inside===0||inside===8) continue;
+    let px=0,py=0,pz=0,n=0;
+    for(const [a,b] of edges){
+      const va=cv[a], vb=cv[b];
+      if((va<0)===(vb<0)) continue;
+      const t=va/(va-vb);
+      px+=lerp(corner[a][0],corner[b][0],t); py+=lerp(corner[a][1],corner[b][1],t); pz+=lerp(corner[a][2],corner[b][2],t); n++;
+    }
+    cellVert[cidx(i,j,k)]=pos.length/3;
+    pos.push(min[0]+(i+px/n)*cell, min[1]+(j+py/n)*cell, min[2]+(k+pz/n)*cell);
+  }
+  const indices=[];
+  function quad(a,b,c,d,flip){ if(flip) indices.push(a,b,c, a,c,d); else indices.push(a,c,b, a,d,c); }
+  for(let k=1;k<nz-1;k++)for(let j=1;j<ny-1;j++)for(let i=0;i<nx-1;i++){
+    const v0=vals[idx(i,j,k)], v1=vals[idx(i+1,j,k)];
+    if((v0<0)===(v1<0)) continue;
+    const a=cellVert[cidx(i,j-1,k-1)], b=cellVert[cidx(i,j,k-1)], c=cellVert[cidx(i,j,k)], d=cellVert[cidx(i,j-1,k)];
+    if(a<0||b<0||c<0||d<0) continue;
+    quad(a,b,c,d, v0<0);
+  }
+  for(let k=1;k<nz-1;k++)for(let j=0;j<ny-1;j++)for(let i=1;i<nx-1;i++){
+    const v0=vals[idx(i,j,k)], v1=vals[idx(i,j+1,k)];
+    if((v0<0)===(v1<0)) continue;
+    const a=cellVert[cidx(i-1,j,k-1)], b=cellVert[cidx(i-1,j,k)], c=cellVert[cidx(i,j,k)], d=cellVert[cidx(i,j,k-1)];
+    if(a<0||b<0||c<0||d<0) continue;
+    quad(a,b,c,d, v0<0);
+  }
+  for(let k=0;k<nz-1;k++)for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){
+    const v0=vals[idx(i,j,k)], v1=vals[idx(i,j,k+1)];
+    if((v0<0)===(v1<0)) continue;
+    const a=cellVert[cidx(i-1,j-1,k)], b=cellVert[cidx(i,j-1,k)], c=cellVert[cidx(i,j,k)], d=cellVert[cidx(i-1,j,k)];
+    if(a<0||b<0||c<0||d<0) continue;
+    quad(a,b,c,d, v0<0);
   }
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(col,3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2));
-  geo.setIndex(idx); geo.computeVertexNormals();
+  geo.setIndex(indices);
+  const n=pos.length/3, normals=new Float32Array(n*3), colors=new Float32Array(n*3), uvs=new Float32Array(n*2);
+  const e=cell*0.7;
+  for(let i=0;i<n;i++){
+    const x=pos[i*3],y=pos[i*3+1],z=pos[i*3+2];
+    let gx=sdf(x+e,y,z)-sdf(x-e,y,z), gy=sdf(x,y+e,z)-sdf(x,y-e,z), gz=sdf(x,y,z+e)-sdf(x,y,z-e);
+    const l=Math.hypot(gx,gy,gz)||1; gx/=l; gy/=l; gz/=l;
+    normals[i*3]=gx; normals[i*3+1]=gy; normals[i*3+2]=gz;
+    const ao=0.73+0.27*clamp(sdf(x+gx*0.10,y+gy*0.10,z+gz*0.10)/0.10,0,1);
+    const sole=clamp(-gy,0,1)**1.5 * clamp(1.15-y*1.6,0,1);
+    const pad=sole*(z>0.45||z<-0.75?1:0.45);
+    const blush=clamp((z-1.25)/0.75,0,1)*clamp(gy,0,1)*0.35;
+    const vein=(gy>0.55&&z>-0.7&&z<0.95)?clamp((Math.sin(x*24+z*4.5)-0.86)*3.2,0,1)*0.10:0;
+    colors[i*3]=ao*(1-vein*0.5);
+    colors[i*3+1]=ao*(1-0.14*pad-0.06*blush-vein*0.25);
+    colors[i*3+2]=ao*(1-0.17*pad-0.04*blush+vein*0.4);
+    uvs[i*2]=(x+z)*0.7; uvs[i*2+1]=(y+z)*0.7;
+  }
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals,3));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors,3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs,2));
   return geo;
 }
-const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
 
-/* ================= Modèle des pieds =================
-   Corps du pied : sections paramétriques le long de l'axe talon→orteils,
-   profils interpolés en douceur (largeur, cou-de-pied, voûte plantaire).
-   Orteils : tubes effilés courbés avec articulations + ongles vernis.   */
-const PROFIL_LARGEUR = profil([[-1.52,.04],[-1.44,.23],[-1.28,.30],[-1.05,.29],[-.8,.275],[-.45,.30],[-.05,.345],[.35,.41],[.7,.45],[1.0,.44],[1.22,.415],[1.38,.36],[1.5,.22],[1.56,.05]]);
-const PROFIL_DESSUS  = profil([[-1.52,.10],[-1.44,.42],[-1.28,.58],[-1.05,.72],[-.8,.76],[-.45,.67],[-.05,.55],[.35,.45],[.7,.385],[1.0,.345],[1.22,.31],[1.38,.25],[1.5,.15],[1.56,.05]]);
-const PROFIL_CENTRE  = profil([[-1.52,.30],[-1.44,.24],[-1.28,.185],[-1.05,.175],[-.8,.18],[-.45,.205],[-.05,.215],[.35,.185],[.7,.165],[1.0,.165],[1.25,.175],[1.42,.19],[1.54,.21],[1.6,.22]]);
-const PROFIL_VOUTE   = profil([[-1.5,0],[-1.1,0],[-.7,.10],[-.25,.21],[.15,.17],[.5,.05],[.8,0],[1.6,0]]);
-
-function geometrieCorpsPied(side, NZ=110, NT=48){
-  const anneaux=[], couleurs=[];
-  for(let i=0;i<NZ;i++){
-    const z = -1.52 + (3.12)*i/(NZ-1);
-    const w=PROFIL_LARGEUR(z), h=PROFIL_DESSUS(z), cy=PROFIL_CENTRE(z), voute=PROFIL_VOUTE(z);
-    const anneau=[], cols=[];
-    for(let j=0;j<=NT;j++){
-      const t=j/NT*Math.PI*2, cx=Math.cos(t), sy=Math.sin(t);
-      const x = Math.sign(cx)*Math.pow(Math.abs(cx),0.72)*w;
-      let y;
-      if(sy>=0){
-        y = cy + Math.pow(sy,0.85)*h;
-        /* arête du cou-de-pied près de la cheville */
-        const arete = Math.exp(-Math.pow((z+0.85)/0.55,2)) * Math.exp(-Math.pow(cx/0.5,2));
-        y += arete*0.015*sy;
-      }else{
-        const medial = clamp(-side*cx,0,1);
-        const releve = voute*(0.25+0.75*Math.pow(medial,1.4))*Math.abs(sy);
-        y = cy - Math.pow(Math.abs(sy),1.7)*0.145 + releve;
-      }
-      anneau.push(V3(x,y,z));
-      /* couleurs : plante rosée, coussinets plus roses, dessus lumineux */
-      const dessous = sy<0 ? Math.pow(Math.abs(sy),1.6) : 0;
-      const coussinet = (z<-0.95||z>0.45) ? 1 : 0.45;
-      const rose = dessous*coussinet;
-      const blush = sy>0 ? clamp((z-0.7)/0.8,0,1)*0.18*sy : 0;
-      const ombre=1-0.10*(1-Math.abs(sy));
-      cols.push([ombre, ombre*(1-0.38*rose-0.05*blush), ombre*(1-0.44*rose-0.02*blush)]);
+/* Ongle en amande : nappe courbée épousant le bout de l'orteil */
+function geometrieOngle(){
+  const NU=14,NV=16,pos=[],idx=[];
+  for(let j=0;j<=NV;j++){
+    const v=j/NV;
+    const w=0.5*Math.pow(Math.sin(Math.PI*(0.10+0.82*v)),0.55);
+    for(let i=0;i<=NU;i++){
+      const u=i/NU*2-1;
+      pos.push(u*w, 0.10*(1-u*u)*(1-v*0.5)-0.08*v*v, v);
     }
-    anneaux.push(anneau); couleurs.push(cols);
   }
-  return maillageAnneaux(anneaux, couleurs);
+  for(let j=0;j<NV;j++)for(let i=0;i<NU;i++){
+    const a=j*(NU+1)+i,b=a+1,c=a+NU+1,d=c+1; idx.push(a,c,b,b,c,d);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
 }
+const geoOngle=geometrieOngle();
 
-const ORTEILS = [ /* du gros orteil au petit : position, longueur, rayon, hauteur, départ */
-  {m:-0.285, L:0.74, r:0.140, y:0.20,  z:1.20},
-  {m:-0.092, L:0.67, r:0.102, y:0.19,  z:1.27},
-  {m: 0.072, L:0.60, r:0.095, y:0.185, z:1.26},
-  {m: 0.218, L:0.50, r:0.087, y:0.175, z:1.21},
-  {m: 0.338, L:0.39, r:0.074, y:0.16,  z:1.12}
-];
-function cheminOrteil(def, s){
-  return V3(0, 0.055*Math.sin(s*Math.PI*0.72) - 0.15*s*s, def.L*s);
-}
-function geometrieOrteil(def, NS=26, NT=24){
-  const anneaux=[], couleurs=[];
-  for(let i=0;i<NS;i++){
-    const s=i/(NS-1)*1.07;
-    const centre=cheminOrteil(def, Math.min(s,1));
-    if(s>1) centre.z += def.L*(s-1);
-    const avant=cheminOrteil(def, clamp(s+0.02,0,1)), arriere=cheminOrteil(def, clamp(s-0.02,0,1));
-    const tangente=avant.clone().sub(arriere).normalize();
-    const cote=V3(1,0,0);
-    const haut=new THREE.Vector3().crossVectors(tangente,cote).normalize().negate();
-    let r=def.r*(1-0.24*Math.min(s,1))*(1+0.05*Math.sin(Math.min(s,1)*Math.PI*2.1));
-    if(s>0.93) r*=Math.max(0.03, Math.cos((s-0.93)/0.14*Math.PI/2));
-    const anneau=[], cols=[];
-    for(let j=0;j<=NT;j++){
-      const t=j/NT*Math.PI*2, cx=Math.cos(t), sy=Math.sin(t);
-      const p=centre.clone()
-        .addScaledVector(cote, cx*r)
-        .addScaledVector(haut, sy*r*(sy<0?0.72:0.92));
-      anneau.push(p);
-      const dessous=sy<0?Math.pow(Math.abs(sy),1.5):0;
-      const bout=clamp((s-0.75)/0.25,0,1)*0.35;
-      cols.push([1, 1-0.22*dessous-0.10*bout, 1-0.27*dessous-0.08*bout]);
-    }
-    anneaux.push(anneau); couleurs.push(cols);
-  }
-  return maillageAnneaux(anneaux, couleurs);
-}
-function geometrieMollet(NS=40, NT=32){
-  const points=[V3(0,0.58,-1.02),V3(0,0.88,-1.72),V3(0,1.32,-2.55),V3(0,1.78,-3.65),V3(0,2.2,-4.8)];
-  const rayons=[0.26,0.31,0.385,0.375,0.34];
-  const courbe=new THREE.CatmullRomCurve3(points);
-  const anneaux=[], couleurs=[];
-  for(let i=0;i<NS;i++){
-    const s=i/(NS-1), centre=courbe.getPoint(s), tangente=courbe.getTangent(s);
-    const cote=V3(1,0,0);
-    const haut=new THREE.Vector3().crossVectors(tangente,cote).normalize().negate();
-    const r=lerp(rayons[Math.min(3,Math.floor(s*4))], rayons[Math.min(4,Math.floor(s*4)+1)], smooth((s*4)%1));
-    const anneau=[], cols=[];
-    for(let j=0;j<=NT;j++){
-      const t=j/NT*Math.PI*2;
-      anneau.push(centre.clone().addScaledVector(cote,Math.cos(t)*r).addScaledVector(haut,Math.sin(t)*r*0.94));
-      cols.push([1,0.99,0.98]);
-    }
-    anneaux.push(anneau); couleurs.push(cols);
-  }
-  return maillageAnneaux(anneaux, couleurs);
-}
+/* Géométrie partagée des deux pieds (le gauche est le miroir du droit) */
+const CELLULE = Math.min(innerWidth,innerHeight)<600 ? 0.034 : 0.026;
+const geoPied = maillageSDF(piedSDF, [-0.60,-0.06,-3.75],[0.60,3.15,2.18], CELLULE);
+const geoProxy = maillageSDF(piedSDF, [-0.60,-0.06,-3.75],[0.60,3.15,2.18], 0.06);
 
-const pieds=[];           /* {groupe, corps, orteils[], deformables[], bracelet, baseRot...} */
-const ciblesRaycast=[];   /* meshes massables */
+/* Index d'orteil + poids de recroquevillement par sommet */
+function calculerPoidsOrteils(geo){
+  const pos=geo.attributes.position, n=pos.count;
+  const orteilIdx=new Int8Array(n).fill(-1), poids=new Float32Array(n);
+  for(let i=0;i<n;i++){
+    const x=pos.getX(i), y=pos.getY(i), z=pos.getZ(i);
+    if(z<1.05||y>0.48) continue;
+    let best=-1,bd=1e9;
+    ORTEILS.forEach((t,k)=>{
+      const s=clamp((z-t[2])/(t[3]-t[2]),0,1);
+      const cx=lerp(t[0],t[1],s), cy=lerp(t[4],t[5],s);
+      const d=(x-cx)*(x-cx)+(y-cy)*(y-cy);
+      if(d<bd){bd=d;best=k;}
+    });
+    if(best>=0&&bd<0.045){
+      orteilIdx[i]=best;
+      poids[i]=smooth(clamp((z-1.08)/0.75,0,1));
+    }
+  }
+  return {orteilIdx, poids};
+}
+const poidsOrteils=calculerPoidsOrteils(geoPied);
+
+const pieds=[];
+const ciblesRaycast=[];
 function construirePied(side, index){
   const groupe=new THREE.Group();
-  const deformables=[];
-  const corps=new THREE.Mesh(geometrieCorpsPied(side), matPeau);
-  corps.castShadow=true; corps.receiveShadow=true;
-  corps.userData={pied:index, partie:'corps'};
-  groupe.add(corps); deformables.push(corps);
-  const proxyCorps=new THREE.Mesh(geometrieCorpsPied(side,26,16),
-    new THREE.MeshBasicMaterial({visible:false}));
-  proxyCorps.userData={pied:index, partie:'corps'};
-  groupe.add(proxyCorps); ciblesRaycast.push(proxyCorps);
+  const mesh=new THREE.Mesh(geoPied, matPeau);
+  mesh.castShadow=true; mesh.receiveShadow=true;
+  mesh.scale.x=side; /* miroir pour le pied gauche */
+  mesh.userData={pied:index, partie:'corps'};
+  groupe.add(mesh);
+  const proxy=new THREE.Mesh(geoProxy, new THREE.MeshBasicMaterial({visible:false}));
+  proxy.scale.x=side;
+  proxy.userData={pied:index, partie:'corps'};
+  groupe.add(proxy); ciblesRaycast.push(proxy);
 
-  const mollet=new THREE.Mesh(geometrieMollet(), matPeau);
-  mollet.castShadow=true; mollet.userData={pied:index, partie:'mollet'};
-  groupe.add(mollet);
-  const proxyMollet=new THREE.Mesh(geometrieMollet(12,10),
-    new THREE.MeshBasicMaterial({visible:false}));
-  proxyMollet.userData={pied:index, partie:'mollet'};
-  groupe.add(proxyMollet); ciblesRaycast.push(proxyMollet);
-
-  const orteils=[];
-  ORTEILS.forEach((def,k)=>{
-    const pivot=new THREE.Group();
-    pivot.position.set(side*def.m, def.y, def.z);
-    pivot.rotation.y = side*(k-1)*0.022;      /* léger éventail */
-    const mesh=new THREE.Mesh(geometrieOrteil(def), matPeau);
-    mesh.castShadow=true; mesh.userData={pied:index, partie:'orteil', orteil:k};
-    pivot.add(mesh); groupe.add(pivot);
-    deformables.push(mesh);
-    const proxyOrteil=new THREE.Mesh(geometrieOrteil(def,10,10),
-      new THREE.MeshBasicMaterial({visible:false}));
-    proxyOrteil.userData={pied:index, partie:'orteil', orteil:k};
-    pivot.add(proxyOrteil); ciblesRaycast.push(proxyOrteil);
-    /* ongle vernis : dôme aplati épousant le bout de l'orteil */
-    const sOngle=0.80, centre=cheminOrteil(def,sOngle);
-    const ongle=new THREE.Mesh(new THREE.SphereGeometry(1,28,18,0,Math.PI*2,0,Math.PI/2), matOngle);
-    const rO=def.r*(1-0.16*sOngle);
-    ongle.scale.set(rO*0.70, rO*0.23, def.L*(k===0?0.20:0.16));
-    ongle.position.set(0, centre.y + rO*0.66, centre.z + def.L*0.05);
-    ongle.rotation.x = 0.30;                   /* suit la courbure descendante */
-    ongle.castShadow=false;
-    pivot.add(ongle);
-    orteils.push({pivot, mesh, ongle, curl:0, curlVel:0});
+  const orteils=ORTEILS.map((t,k)=>{
+    const [ub,ut,zb,zt,yb,yt,rb,rt]=t;
+    const ongle=new THREE.Mesh(geoOngle, matOngle);
+    const len=(zt-zb)*(k===0?0.30:0.26);
+    const wid=rt*2*(k===0?0.84:0.80);
+    const zBase=zt-len*0.98;
+    const s=(zBase-zb)/(zt-zb);
+    const u=lerp(ub,ut,s), y=lerp(yb,yt,s)+lerp(rb,rt,s)*1.22;
+    ongle.scale.set(wid,rt*3.0,len);
+    ongle.position.set(side*u,y,zBase);
+    ongle.rotation.x=0.05;
+    ongle.rotation.y=side*Math.atan2(ut-ub,zt-zb)*-1;
+    groupe.add(ongle);
+    return {ongle, curl:0, curlVel:0, cible:0,
+      basePos:ongle.position.clone(), baseRotX:ongle.rotation.x, def:t};
   });
 
-  /* fine chaîne de cheville dorée + breloques */
+  /* fine chaîne de cheville dorée + breloques (pied droit, comme la référence) */
   const bracelet=new THREE.Group();
-  const chaine=new THREE.Mesh(new THREE.TorusGeometry(0.29,0.011,10,64), matOr);
-  chaine.rotation.x=Math.PI/2-0.42; chaine.position.set(0,0.70,-0.98);
+  const chaine=new THREE.Mesh(new THREE.TorusGeometry(0.262,0.0085,10,72), matOr);
   bracelet.add(chaine);
   for(let k=0;k<7;k++){
-    const a=Math.PI*1.5+(k-3)*0.34; /* bas de l'anneau, côté visible */
-    const perle=new THREE.Mesh(new THREE.SphereGeometry(k===3?0.030:0.019,12,10), matOr);
-    perle.position.set(Math.cos(a)*0.29, Math.sin(a)*0.29, 0);
+    const a=Math.PI*1.5+(k-3)*0.32;
+    const perle=new THREE.Mesh(new THREE.SphereGeometry(k===3?0.026:0.016,12,10), matOr);
+    perle.position.set(Math.cos(a)*0.262,Math.sin(a)*0.262,0);
     chaine.add(perle);
   }
-  bracelet.visible = (side>0);               /* pied droit, comme la référence */
+  bracelet.position.set(0,0.80,-1.00);
+  bracelet.rotation.x=Math.PI/2-0.58;
+  bracelet.scale.set(1,1.14,1);
+  bracelet.visible=(side>0);
   groupe.add(bracelet);
 
-  deformables.forEach(m=>{
-    m.userData.base = m.geometry.attributes.position.array.slice();
-  });
-  const pied={groupe, corps, mollet, orteils, deformables, bracelet, side,
-    dent:{centre:new THREE.Vector3(), normale:new THREE.Vector3(0,1,0), profondeur:0, vitesse:0, cible:0, rayon:0.42, actif:false},
-    tremble:0, wiggle:0};
+  mesh.userData.base=geoPied.attributes.position.array.slice();
+  const pied={groupe, corps:mesh, orteils, deformables:[mesh], bracelet, side,
+    dent:{centre:new THREE.Vector3(), normale:new THREE.Vector3(0,1,0), profondeur:0, vitesse:0, cible:0, rayon:0.36, actif:false},
+    tremble:0, wiggle:0, poseX:-0.03, poseCible:-0.03};
   pieds.push(pied);
   return pied;
 }
 const piedGauche=construirePied(-1,0), piedDroit=construirePied(1,1);
-/* Pose gracieuse : pieds allongés vers la caméra, chevilles proches, pied droit avancé */
-piedGauche.groupe.position.set(-0.62, 0.94, -0.26);
-piedGauche.groupe.rotation.set(-0.35, -0.10, 0.03);
-piedDroit.groupe.position.set(0.54, 1.03, 0.28);
-piedDroit.groupe.rotation.set(-0.41, -0.07, -0.02);
+/* Pose gracieuse sur le marbre : jambes en diagonale, pied droit avancé.
+   poseX négatif = orteils relevés, plantes présentées (massage voûte). */
+piedGauche.groupe.position.set(-0.52, 0.90, -0.62);
+piedGauche.groupe.rotation.set(-0.05, 0.16, 0.02);
+piedDroit.groupe.position.set(0.44, 0.93, -0.10);
+piedDroit.groupe.rotation.set(-0.07, -0.04, -0.02);
 pieds.forEach(p=>{
   p.basePos=p.groupe.position.clone(); p.baseRot=p.groupe.rotation.clone();
   scene.add(p.groupe);
 });
+function poserPieds(poseX){
+  pieds.forEach(p=>{ p.poseCible=poseX; });
+}
 
 /* ================= Décor : spa lumineux marbre clair ================= */
-const matMarbre=new THREE.MeshPhysicalMaterial({map:texMarbre, color:0xe9dcc4, roughness:0.2, metalness:0,
+const matMarbre=new THREE.MeshPhysicalMaterial({map:texMarbre, color:0xf2e6d2, roughness:0.14, metalness:0,
   clearcoat:0.7, clearcoatRoughness:0.18, envMapIntensity:0.9});
-texMarbre.repeat.set(3,3);
+texMarbre.repeat.set(3.4,3.4);
 const sol=new THREE.Mesh(new THREE.PlaneGeometry(34,34), matMarbre);
 sol.rotation.x=-Math.PI/2; sol.position.y=0.28; sol.receiveShadow=true; scene.add(sol);
 
@@ -550,15 +588,15 @@ plateforme.position.set(0,0.54,-0.3); plateforme.receiveShadow=true; plateforme.
 const matTissu=new THREE.MeshPhysicalMaterial({color:0xe9d8bc, roughness:0.95, sheen:1,
   sheenColor:new THREE.Color(0xfff2dd), bumpMap:texPeau, bumpScale:1.4});
 const coussin=new THREE.Mesh(new THREE.CapsuleGeometry(0.34,1.9,8,20), matTissu);
-coussin.rotation.z=Math.PI/2; coussin.position.set(0,0.80,-2.35); coussin.scale.set(0.8,0.62,0.8);
+coussin.rotation.z=Math.PI/2; coussin.position.set(-0.1,0.86,-2.95); coussin.scale.set(0.85,0.6,0.85);
 coussin.castShadow=true; coussin.receiveShadow=true; scene.add(coussin);
 
 /* voile / robe ivoire d'où sortent les jambes (pudique, hors champ) */
 const voile=new THREE.Mesh(new THREE.SphereGeometry(1,40,28), matTissu);
-voile.scale.set(2.1,1.45,1.7); voile.position.set(-0.15,2.85,-4.3);
+voile.scale.set(2.9,1.7,1.8); voile.position.set(-2.1,5.1,-5.4); voile.rotation.z=0.25;
 voile.castShadow=true; scene.add(voile);
 const voile2=new THREE.Mesh(new THREE.SphereGeometry(1,32,22), matTissu);
-voile2.scale.set(1.35,0.9,1.15); voile2.position.set(1.15,2.2,-3.9); voile2.castShadow=true; scene.add(voile2);
+voile2.scale.set(1.7,1.05,1.3); voile2.position.set(2.3,4.5,-5.7); voile2.castShadow=true; scene.add(voile2);
 
 /* voilage lumineux en fond */
 const texVoilage=textureCanvas(512,(g,s)=>{
@@ -596,7 +634,7 @@ function rose(x,y,z,ech){
   g.traverse(o=>{o.castShadow=true});
   return g;
 }
-const vase=new THREE.Group(); vase.position.set(3.15,0.8,-1.15);
+const vase=new THREE.Group(); vase.position.set(2.72,0.8,-1.05);
 const verre=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.34,0.95,28,1,true),
   new THREE.MeshPhysicalMaterial({color:0xeef4ee, transparent:true, opacity:0.32, roughness:0.08,
     metalness:0, side:THREE.DoubleSide, envMapIntensity:1.4}));
@@ -618,7 +656,7 @@ for(let k=0;k<9;k++){
 }
 scene.add(vase);
 /* plante verte en fond à gauche */
-const plante=new THREE.Group(); plante.position.set(-3.5,0.8,-2.2);
+const plante=new THREE.Group(); plante.position.set(-3.65,0.8,-2.6); plante.scale.setScalar(0.8);
 for(let k=0;k<14;k++){
   const a=Math.random()*Math.PI*2, h=1.1+Math.random()*1.7;
   const feuille=new THREE.Mesh(new THREE.SphereGeometry(0.34,14,10), matFeuille);
@@ -831,6 +869,9 @@ function majHUD(){
 function afficherDemande(){
   const d=jeu.demandes[jeu.demandeIdx];
   if(!d) return;
+  if(d.zone==='voute'||d.zone==='avant'){ poserPieds(-0.62); cam.cible.y=1.55; }
+  else if(d.zone==='talon'){ poserPieds(-0.38); cam.cible.y=1.35; }
+  else { poserPieds(-0.03); cam.cible.y=1.18; }
   $('demande').innerHTML=`${d.texte} <span class="astuce">— ${d.astuce}</span>`;
 }
 function demarrerSeance(niveau){
@@ -878,30 +919,34 @@ function demandeSuivante(){
 }
 /* Zone massée d'après le point de contact local */
 function zoneDuContact(mesh, pointLocal, normaleLocale){
-  if(mesh.userData.partie==='orteil') return 'orteils';
-  if(mesh.userData.partie==='mollet') return 'cheville';
-  const z=pointLocal.z, dessous=normaleLocale.y<-0.25;
-  if(z<-0.92) return pointLocal.y>0.60?'cheville':'talon';
+  const z=pointLocal.z, y=pointLocal.y, dessous=normaleLocale.y<-0.25;
+  if(z>1.12&&y<0.50){
+    let best=0,bd=1e9;
+    ORTEILS.forEach((t,k)=>{ const d=Math.abs(pointLocal.x-lerp(t[0],t[1],0.7)); if(d<bd){bd=d;best=k;} });
+    mesh.userData._orteilTouche=best;
+    return 'orteils';
+  }
+  if(y>0.92||z<-1.45) return 'cheville';
   if(dessous){
-    if(z>0.50) return 'avant';
-    if(z<-0.68) return 'talon';
+    if(z>0.45) return 'avant';
+    if(z<-0.55) return 'talon';
     return 'voute';
   }
-  if(z<-0.55) return 'cheville';
+  if(z<-0.72) return y>0.55?'cheville':'talon';
   return 'dessus';
 }
 
 /* ================= Caméra ================= */
-const cam={cible:V3(0,1.10,0.35), az:0.34, pol:0.97, rayon:rayonSelonFormat(4.5),
-  azC:0.34, polC:0.97, rayonC:rayonSelonFormat(4.5)};
+const cam={cible:V3(0,1.22,0.05), az:0.27, pol:1.00, rayon:rayonSelonFormat(5.3),
+  azC:0.27, polC:1.00, rayonC:rayonSelonFormat(5.3)};
 function rayonSelonFormat(base){
   const a=innerWidth/innerHeight;
-  return base*(a<0.75?1.38:(a<1.1?1.2:1));
+  return base*(a<0.75?1.55:(a<1.1?1.2:1));
 }
 const VUES={
-  dessus:{az:0.30, pol:0.80, rayon:4.6},
-  plante:{az:-0.08, pol:1.64, rayon:4.35},
-  profil:{az:1.18, pol:1.20, rayon:4.6}
+  dessus:{az:0.24, pol:0.74, rayon:5.1, pose:-0.03, cibleY:1.15},
+  plante:{az:-0.06, pol:1.42, rayon:4.9, pose:-0.62, cibleY:1.62},
+  profil:{az:1.22, pol:1.12, rayon:5.2, pose:-0.10, cibleY:1.2}
 };
 function appliquerCamera(dt=0.016){
   const k=1-Math.exp(-dt*5.5);
@@ -935,7 +980,7 @@ function majContact(hit){
   const normaleLocale=hit.face.normal.clone();
   massage.pied=pied;
   massage.zone=zoneDuContact(hit.object,pointLocal,normaleLocale);
-  massage.orteil=hit.object.userData.orteil;
+  massage.orteil=hit.object.userData._orteilTouche;
   massage.pointMonde.lerp(hit.point,0.55);
   const nMonde=normaleLocale.clone().transformDirection(hit.object.matrixWorld);
   massage.normaleMonde.lerp(nMonde,0.55).normalize();
@@ -964,7 +1009,7 @@ el.addEventListener('pointerdown',e=>{
     majContact(hit);
     const pied=massage.pied;
     pied.dent.profondeur=Math.max(pied.dent.profondeur,0.02);
-    pied.dent.cible=0.155;
+    pied.dent.cible=0.105;
     if(navigator.vibrate) navigator.vibrate(8);
   }else{
     orbite={x:e.clientX,y:e.clientY};
@@ -1005,7 +1050,7 @@ el.addEventListener('pointermove',e=>{
     }
     const pied=massage.pied;
     /* pression : appui + mouvement, pulsation de pétrissage */
-    pied.dent.cible=clamp(0.14+massage.vitesse*0.004,0.14,0.26);
+    pied.dent.cible=clamp(0.10+massage.vitesse*0.003,0.10,0.175);
     if(distPx>1.5) AudioSpa.frottement(0.02+distPx*0.004);
   }
 });
@@ -1053,42 +1098,63 @@ function facteurTechnique(geste){
 const _v=new THREE.Vector3(), _n=new THREE.Vector3(), _q=new THREE.Quaternion();
 function majDeformation(pied,dt){
   const dent=pied.dent;
-  /* ressort « jelly » : enfoncement puis rebond oscillant */
   const raideur=110, amortissement=dent.cible>0?13:5.2;
   dent.vitesse+=((dent.cible-dent.profondeur)*raideur-dent.vitesse*amortissement)*dt;
   dent.profondeur+=dent.vitesse*dt;
-  if(Math.abs(dent.profondeur)<0.0015&&dent.cible===0){
+  const curlActif=pied.orteils.some(o=>Math.abs(o.curl)>0.004);
+  if(Math.abs(dent.profondeur)<0.0015&&dent.cible===0&&!curlActif){
     if(dent.actif){ restaurer(pied); dent.actif=false; dent.profondeur=0; dent.vitesse=0; }
     return;
   }
   dent.actif=true;
-  for(const mesh of pied.deformables){
-    const centreLocal=mesh.worldToLocal(_v.copy(dent.centre));
-    mesh.getWorldQuaternion(_q).invert();
-    const normaleLocale=_n.copy(dent.normale).applyQuaternion(_q).normalize();
-    const pos=mesh.geometry.attributes.position, base=mesh.userData.base;
-    const r=dent.rayon, r2=r*2.3;
-    for(let i=0;i<pos.count;i++){
-      const bx=base[i*3],by=base[i*3+1],bz=base[i*3+2];
-      const dx=bx-centreLocal.x,dy=by-centreLocal.y,dz=bz-centreLocal.z;
-      const d2=dx*dx+dy*dy+dz*dz;
-      if(d2>r2*r2){ pos.setXYZ(i,bx,by,bz); continue; }
-      const d=Math.sqrt(d2);
-      const creux=Math.exp(-(d/r)*(d/r));
-      const anneau=Math.exp(-Math.pow((d-r*1.25)/(r*0.55),2));
-      const dep=-dent.profondeur*creux+dent.profondeur*0.34*anneau; /* enfonce + renfle autour */
-      pos.setXYZ(i,bx+normaleLocale.x*dep,by+normaleLocale.y*dep,bz+normaleLocale.z*dep);
+  const mesh=pied.corps;
+  const centreLocal=mesh.worldToLocal(_v.copy(dent.centre));
+  mesh.getWorldQuaternion(_q).invert();
+  const normaleLocale=_n.copy(dent.normale).applyQuaternion(_q).normalize();
+  /* le miroir du pied gauche inverse x en local : corriger la normale */
+  if(pied.side<0) normaleLocale.x*=-1;
+  const pos=mesh.geometry.attributes.position, base=mesh.userData.base;
+  const r=dent.rayon, r2=r*2.3;
+  const {orteilIdx, poids}=poidsOrteils;
+  const curls=pied.orteils.map(o=>o.curl);
+  for(let i=0;i<pos.count;i++){
+    let bx=base[i*3],by=base[i*3+1],bz=base[i*3+2];
+    /* recroquevillement des orteils : flexion autour de leur base */
+    const oi=orteilIdx[i];
+    if(oi>=0&&curls[oi]>0.004){
+      const def=ORTEILS[oi], ang=curls[oi]*0.55*poids[i];
+      const py=def[4], pz=def[2]+0.12;
+      const dy=by-py, dz=bz-pz, c=Math.cos(ang), sn=Math.sin(ang);
+      by=py+dy*c-dz*sn; bz=pz+dy*sn+dz*c;
     }
-    pos.needsUpdate=true;
-    mesh.geometry.computeVertexNormals();
+    const dx=bx-centreLocal.x,dy=by-centreLocal.y,dz=bz-centreLocal.z;
+    const d2=dx*dx+dy*dy+dz*dz;
+    if(d2>r2*r2||Math.abs(dent.profondeur)<0.0015){ pos.setXYZ(i,bx,by,bz); continue; }
+    const d=Math.sqrt(d2);
+    const creux=Math.exp(-(d/r)*(d/r));
+    const anneau=Math.exp(-Math.pow((d-r*1.25)/(r*0.55),2));
+    const dep=-dent.profondeur*creux+dent.profondeur*0.34*anneau;
+    pos.setXYZ(i,bx+normaleLocale.x*dep,by+normaleLocale.y*dep,bz+normaleLocale.z*dep);
   }
+  pos.needsUpdate=true;
+  /* ongles suivent la flexion de leur orteil */
+  pied.orteils.forEach(o=>{
+    const def=o.def, ang=o.curl*0.55;
+    const py=def[4], pz=def[2]+0.12;
+    const dy=o.basePos.y-py, dz=o.basePos.z-pz, c=Math.cos(ang), sn=Math.sin(ang);
+    o.ongle.position.y=py+dy*c-dz*sn;
+    o.ongle.position.z=pz+dy*sn+dz*c;
+    o.ongle.rotation.x=o.baseRotX+ang;
+  });
 }
 function restaurer(pied){
-  for(const mesh of pied.deformables){
-    mesh.geometry.attributes.position.array.set(mesh.userData.base);
-    mesh.geometry.attributes.position.needsUpdate=true;
-    mesh.geometry.computeVertexNormals();
-  }
+  const mesh=pied.corps;
+  mesh.geometry.attributes.position.array.set(mesh.userData.base);
+  mesh.geometry.attributes.position.needsUpdate=true;
+  pied.orteils.forEach(o=>{
+    o.ongle.position.copy(o.basePos);
+    o.ongle.rotation.x=o.baseRotX;
+  });
 }
 
 /* ================= Score pendant le massage ================= */
@@ -1155,7 +1221,7 @@ $('btn-suivant').onclick=()=>demarrerSeance(jeu.niveau+1);
 $('btn-rejouer').onclick=()=>demarrerSeance(jeu.niveau);
 $('btn-fin-libre').onclick=demarrerLibre;
 document.querySelectorAll('[data-vue]').forEach(b=>{
-  b.onclick=()=>{ const v=VUES[b.dataset.vue]; cam.azC=v.az; cam.polC=v.pol; cam.rayonC=rayonSelonFormat(v.rayon); };
+  b.onclick=()=>{ const v=VUES[b.dataset.vue]; cam.azC=v.az; cam.polC=v.pol; cam.rayonC=rayonSelonFormat(v.rayon); cam.cible.y=v.cibleY; poserPieds(v.pose); };
 });
 $('btn-perso').onclick=()=>$('perso').classList.toggle('ouvert');
 /* pastilles vernis + peau */
@@ -1218,22 +1284,24 @@ function animer(){
 
   /* vie des pieds : respiration, frémissements, orteils */
   pieds.forEach((p,idx)=>{
-    majDeformation(p,dt);
+    /* pose : plantes présentées ou pieds posés sur le marbre, en douceur */
+    p.poseX=lerp(p.poseX,p.poseCible,1-Math.exp(-dt*2.6));
     p.wiggle*=Math.pow(0.12,dt); p.tremble*=Math.pow(0.02,dt);
     const souffle=Math.sin(temps*1.15+idx*1.7)*0.012;
-    p.groupe.position.y=p.basePos.y+souffle+p.wiggle*0.02*Math.sin(temps*9+idx);
+    p.groupe.position.y=0.815+1.32*Math.sin(-p.poseX)+(idx===1?0.03:0)
+      +souffle+p.wiggle*0.02*Math.sin(temps*9+idx);
     p.groupe.rotation.z=p.baseRot.z+Math.sin(temps*0.8+idx*2.1)*0.008
       +p.wiggle*0.03*Math.sin(temps*7+idx*3)
       +p.tremble*0.02*Math.sin(temps*46+idx);
-    p.groupe.rotation.x=p.baseRot.x+Math.sin(temps*0.62+idx)*0.01
+    p.groupe.rotation.x=p.poseX+Math.sin(temps*0.62+idx)*0.01
       -p.wiggle*0.025*Math.sin(temps*5.2+idx);
     p.orteils.forEach((o,k)=>{
       const cible=(o.cible||0)+Math.max(0,Math.sin(temps*0.9+k*1.3+idx*2))*0.05;
       o.curlVel+=((cible-o.curl)*60-o.curlVel*9)*dt;
       o.curl+=o.curlVel*dt;
-      o.pivot.rotation.x=o.curl*0.55;
       if(o.cible) o.cible*=Math.pow(0.25,dt);
     });
+    majDeformation(p,dt);
   });
   /* décor vivant */
   flammes.forEach(f=>{
@@ -1276,7 +1344,8 @@ addEventListener('resize',()=>{
 });
 
 /* Accès tests automatisés */
-window.__spa={DESIGN_VERSION, jeu, pieds, cam, VUES, demarrerSeance, demarrerLibre, ciblesRaycast, zoneDuContact, terminerSeance,
+document.getElementById('chargement').remove();
+window.__spa={DESIGN_VERSION, jeu, pieds, cam, VUES, demarrerSeance, demarrerLibre, ciblesRaycast, zoneDuContact, terminerSeance, poserPieds,
   get massage(){return massage}, THREE, scene, camera};
 </script>
 </body>

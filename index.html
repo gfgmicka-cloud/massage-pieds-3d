@@ -1,0 +1,1283 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Spa Massage Pieds 3D — malaxe et détends</title>
+<meta name="description" content="Jeu solo de massage de pieds en 3D : malaxe, pétris et caresse de jolis pieds dans un spa lumineux en marbre clair.">
+<style>
+  :root{
+    --ivoire:#fffaf2; --creme:#f7ead9; --or:#c9a24b; --or-clair:#e8cf8f;
+    --rouge:#d90429; --texte:#4a3428; --texte-doux:#8a6f5c;
+    --panneau:rgba(255,250,242,.82); --bord:rgba(201,162,75,.45);
+    --ombre:0 10px 34px rgba(122,84,40,.22);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;overflow:hidden;background:#f3e7d7;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;color:var(--texte)}
+  #scene{position:fixed;inset:0;touch-action:none;cursor:grab}
+  #scene:active{cursor:grabbing}
+  canvas{display:block}
+  .panneau{background:var(--panneau);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border:1px solid var(--bord);border-radius:18px;box-shadow:var(--ombre)}
+  /* ---------- Barre du haut ---------- */
+  #barre-haut{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+    width:min(680px,calc(100vw - 20px));padding:10px 16px 12px;z-index:10;text-align:center}
+  #titre{font-family:Georgia,"Times New Roman",serif;font-size:clamp(17px,3.4vw,24px);letter-spacing:.06em;color:var(--texte)}
+  #titre .or{color:var(--or)}
+  #demande{margin-top:4px;font-size:clamp(14px,2.8vw,18px);font-weight:600;color:#7a4a2b;min-height:1.35em}
+  #demande .astuce{font-weight:400;color:var(--texte-doux);font-size:.82em}
+  #jauge-wrap{margin-top:8px;height:14px;border-radius:8px;background:rgba(201,162,75,.22);
+    border:1px solid var(--bord);overflow:hidden;position:relative}
+  #jauge{height:100%;width:0%;border-radius:8px;background:linear-gradient(90deg,#e8b4b8,#d90429 70%,#ff5d73);
+    transition:width .25s ease;box-shadow:inset 0 2px 3px rgba(255,255,255,.55)}
+  #jauge-texte{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:11px;font-weight:700;letter-spacing:.12em;color:#6b4429;text-shadow:0 1px 0 rgba(255,255,255,.7)}
+  #infos{margin-top:7px;display:flex;justify-content:center;gap:16px;font-size:13px;color:var(--texte-doux);flex-wrap:wrap}
+  #infos b{color:var(--texte)}
+  #combo{color:var(--rouge);font-weight:800;min-width:86px}
+  /* ---------- Boutons du bas ---------- */
+  #barre-bas{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));
+    z-index:10;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:min(760px,calc(100vw - 16px))}
+  .btn{appearance:none;border:1px solid var(--bord);background:var(--panneau);backdrop-filter:blur(12px);
+    color:var(--texte);border-radius:999px;padding:10px 16px;font-size:14px;font-weight:600;cursor:pointer;
+    box-shadow:0 4px 16px rgba(122,84,40,.18);transition:transform .12s,background .12s;touch-action:manipulation}
+  .btn:hover{background:#fffdf8}
+  .btn:active{transform:scale(.96)}
+  .btn.actif{background:linear-gradient(135deg,var(--or-clair),var(--or));color:#fff;border-color:transparent}
+  .btn.rouge{background:linear-gradient(135deg,#ff5d73,var(--rouge));color:#fff;border-color:transparent}
+  /* ---------- Panneau personnalisation ---------- */
+  #perso{position:fixed;right:12px;top:calc(118px + env(safe-area-inset-top));z-index:11;width:196px;
+    padding:14px;transform:translateX(230px);transition:transform .35s cubic-bezier(.2,.9,.3,1)}
+  #perso.ouvert{transform:none}
+  #perso h3{font-family:Georgia,serif;font-size:15px;letter-spacing:.05em;margin-bottom:8px;color:#7a4a2b}
+  #perso .label{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--texte-doux);margin:10px 0 6px;text-transform:uppercase}
+  .pastilles{display:flex;gap:7px;flex-wrap:wrap}
+  .pastille{width:30px;height:30px;border-radius:50%;border:2px solid rgba(255,255,255,.9);cursor:pointer;
+    box-shadow:0 2px 8px rgba(0,0,0,.25),inset 0 -4px 7px rgba(0,0,0,.18),inset 0 3px 5px rgba(255,255,255,.55);
+    transition:transform .12s;padding:0}
+  .pastille:active{transform:scale(.9)}
+  .pastille.actif{outline:2px solid var(--or);outline-offset:2px}
+  #perso .btn{width:100%;margin-top:12px;padding:9px}
+  /* ---------- Écrans ---------- */
+  .ecran{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(ellipse at 50% 38%,rgba(255,246,230,.25),rgba(90,58,32,.38));padding:16px}
+  .carte{width:min(480px,94vw);padding:30px 28px;text-align:center;background:rgba(255,250,242,.92)}
+  .carte h1{font-family:Georgia,serif;font-size:clamp(26px,6vw,38px);letter-spacing:.04em;line-height:1.15}
+  .carte h1 .or{color:var(--or)}
+  .carte p{margin:14px 0;color:var(--texte-doux);line-height:1.55;font-size:15px}
+  .carte .btn{font-size:16px;padding:13px 26px;margin:5px 4px}
+  #etoiles{font-size:44px;letter-spacing:8px;margin:8px 0;color:#e5d5b8}
+  #etoiles .pleine{color:var(--or);text-shadow:0 2px 12px rgba(201,162,75,.6)}
+  .cache{display:none!important}
+  #aide{position:fixed;left:12px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:9;
+    padding:9px 13px;font-size:12px;line-height:1.5;color:var(--texte-doux);max-width:250px}
+  @media (max-width:640px){ #aide{display:none} #perso{top:auto;bottom:calc(118px + env(safe-area-inset-bottom))} }
+  #toast{position:fixed;left:50%;top:26%;transform:translate(-50%,-50%) scale(.9);z-index:15;
+    font-family:Georgia,serif;font-size:clamp(22px,5vw,36px);color:#7a4a2b;text-align:center;pointer-events:none;
+    opacity:0;transition:opacity .3s,transform .3s;text-shadow:0 2px 18px rgba(255,250,240,.95)}
+  #toast.visible{opacity:1;transform:translate(-50%,-50%) scale(1)}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<div id="scene"></div>
+
+<div id="barre-haut" class="panneau">
+  <div id="titre">Spa <span class="or">Massage Pieds</span> 3D</div>
+  <div id="demande">Bienvenue au spa ✨</div>
+  <div id="jauge-wrap"><div id="jauge"></div><div id="jauge-texte">DÉTENTE 0%</div></div>
+  <div id="infos">
+    <span>Score <b id="score">0</b></span>
+    <span id="combo"></span>
+    <span>Temps <b id="temps">--</b></span>
+    <span>Séance <b id="niveau">1</b></span>
+  </div>
+</div>
+
+<div id="aide" class="panneau">
+  🖐️ <b>Malaxer</b> : appuie et glisse sur les pieds, en cercles pour pétrir.<br>
+  🎥 <b>Caméra</b> : clic droit (ou 2 doigts) pour tourner, molette / pincement pour zoomer.
+</div>
+
+<div id="perso" class="panneau">
+  <h3>✨ Personnaliser</h3>
+  <div class="label">Vernis à ongles</div>
+  <div class="pastilles" id="vernis"></div>
+  <div class="label">Teinte de peau</div>
+  <div class="pastilles" id="peaux"></div>
+  <button class="btn actif" id="btn-bracelet">⛓️ Chaîne de cheville</button>
+  <button class="btn actif" id="btn-son">🔊 Sons doux</button>
+</div>
+
+<div id="barre-bas">
+  <button class="btn rouge" id="btn-seance">▶ Séance guidée</button>
+  <button class="btn" id="btn-libre">🕊️ Mode libre</button>
+  <button class="btn" data-vue="dessus">👀 Dessus</button>
+  <button class="btn" data-vue="plante">🦶 Plante</button>
+  <button class="btn" data-vue="profil">🌙 Profil</button>
+  <button class="btn" id="btn-perso">💅 Style</button>
+</div>
+
+<div id="toast"></div>
+
+<div class="ecran" id="ecran-accueil">
+  <div class="carte panneau">
+    <h1>Spa <span class="or">Massage</span><br>Pieds 3D</h1>
+    <p>Elle s'appelle <b>Léa</b>, elle a 28 ans et elle vient se détendre au spa.
+       Malaxe ses jolis pieds au doigt ou à la souris, suis ses demandes,
+       enchaîne les combos et remplis sa jauge de détente. 🌹</p>
+    <button class="btn rouge" id="btn-commencer">Commencer la séance</button>
+    <button class="btn" id="btn-commencer-libre">Mode libre</button>
+    <p style="font-size:12.5px;margin-bottom:0">🖐️ 1 doigt / clic gauche : malaxer &nbsp;·&nbsp; 🎥 2 doigts / clic droit : caméra</p>
+  </div>
+</div>
+
+<div class="ecran cache" id="ecran-fin">
+  <div class="carte panneau">
+    <h1>Séance terminée 🌹</h1>
+    <div id="etoiles"></div>
+    <p id="fin-texte"></p>
+    <button class="btn rouge" id="btn-suivant">Séance suivante ▶</button>
+    <button class="btn" id="btn-rejouer">Rejouer</button>
+    <button class="btn" id="btn-fin-libre">Mode libre</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const DESIGN_VERSION = "spa-pieds-v1";
+const $ = id => document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const smooth=t=>t*t*(3-2*t);
+
+/* ================= Rendu / scène ================= */
+const conteneur = $('scene');
+const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+conteneur.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf1e0c6);
+scene.fog = new THREE.Fog(0xf1e0c6, 16, 32);
+
+const camera = new THREE.PerspectiveCamera(innerWidth/innerHeight<0.75?58:42, innerWidth/innerHeight, 0.1, 60);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.16;
+
+/* Lumière du jour dorée, comme la référence */
+const soleil = new THREE.DirectionalLight(0xffdfae, 2.7);
+soleil.position.set(-5.5, 8, 3.5);
+soleil.castShadow = true;
+soleil.shadow.mapSize.set(2048, 2048);
+soleil.shadow.camera.left=-6; soleil.shadow.camera.right=6;
+soleil.shadow.camera.top=6; soleil.shadow.camera.bottom=-6;
+soleil.shadow.camera.far=25; soleil.shadow.bias=-0.0004; soleil.shadow.radius=4;
+scene.add(soleil);
+scene.add(new THREE.HemisphereLight(0xfff4e0, 0xcbb091, 0.34));
+const remplissage = new THREE.DirectionalLight(0xfff0dd, 0.22);
+remplissage.position.set(-6, 4, 6); scene.add(remplissage);
+const bougieLumiere = new THREE.PointLight(0xffb45e, 6, 9, 2);
+bougieLumiere.position.set(-3.4, 1.6, 1.6); scene.add(bougieLumiere);
+
+/* Post-traitement : bloom doux */
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.32, 0.7, 0.86);
+composer.addPass(bloom);
+const fxaa = new ShaderPass(FXAAShader);
+fxaa.material.uniforms.resolution.value.set(1/innerWidth, 1/innerHeight);
+composer.addPass(fxaa);
+composer.addPass(new OutputPass());
+let bloomActif = true;
+
+/* ================= Textures procédurales ================= */
+function textureCanvas(taille, dessin){
+  const c = document.createElement('canvas'); c.width = c.height = taille;
+  dessin(c.getContext('2d'), taille);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  return t;
+}
+/* Micro-détail peau : pores + fines lignes */
+const texPeau = textureCanvas(512, (g,s)=>{
+  g.fillStyle='#808080'; g.fillRect(0,0,s,s);
+  for(let i=0;i<26000;i++){
+    const v = 108 + Math.random()*44;
+    g.fillStyle = `rgb(${v},${v},${v})`;
+    g.fillRect(Math.random()*s, Math.random()*s, 1.4, 1.4);
+  }
+  g.strokeStyle='rgba(96,96,96,.35)'; g.lineWidth=1;
+  for(let i=0;i<130;i++){
+    g.beginPath();
+    const y=Math.random()*s; g.moveTo(0,y);
+    for(let x=0;x<=s;x+=32) g.lineTo(x, y + Math.sin(x*.02+i)*5 + (Math.random()-.5)*4);
+    g.stroke();
+  }
+});
+texPeau.repeat.set(3,3);
+/* Marbre clair veiné or/gris, comme la référence */
+const texMarbre = textureCanvas(1024, (g,s)=>{
+  const grad = g.createLinearGradient(0,0,s,s);
+  grad.addColorStop(0,'#fbf6ee'); grad.addColorStop(.5,'#f3ead9'); grad.addColorStop(1,'#faf3e6');
+  g.fillStyle=grad; g.fillRect(0,0,s,s);
+  for(let i=0;i<70;i++){ /* nuages doux */
+    const x=Math.random()*s,y=Math.random()*s,r=60+Math.random()*220;
+    const rg=g.createRadialGradient(x,y,0,x,y,r);
+    rg.addColorStop(0,`rgba(226,208,182,${.05+Math.random()*.09})`); rg.addColorStop(1,'rgba(226,208,182,0)');
+    g.fillStyle=rg; g.beginPath(); g.arc(x,y,r,0,7); g.fill();
+  }
+  for(let i=0;i<34;i++){ /* veines */
+    let x=Math.random()*s, y=Math.random()*s;
+    const dore = Math.random()<.45;
+    g.strokeStyle = dore ? `rgba(170,128,66,${.4+Math.random()*.45})` : `rgba(132,120,106,${.35+Math.random()*.4})`;
+    g.lineWidth = .7 + Math.random()*2.1;
+    g.beginPath(); g.moveTo(x,y);
+    const pas = 14+Math.random()*20;
+    for(let k=0;k<pas;k++){ x += (Math.random()-.32)*90; y += (Math.random()-.5)*70; g.lineTo(x,y); }
+    g.stroke();
+  }
+});
+texMarbre.colorSpace = THREE.SRGBColorSpace;
+/* Sprite cœur / étincelle / flamme */
+function spriteCanvas(dessin){
+  const c=document.createElement('canvas'); c.width=c.height=128;
+  dessin(c.getContext('2d'));
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; return t;
+}
+const texCoeur = spriteCanvas(g=>{
+  g.translate(64,64); g.scale(3.1,3.1);
+  g.beginPath(); g.moveTo(0,10);
+  g.bezierCurveTo(-16,-4,-9,-16,0,-7); g.bezierCurveTo(9,-16,16,-4,0,10);
+  const gr=g.createLinearGradient(0,-14,0,12);
+  gr.addColorStop(0,'#ff8fa3'); gr.addColorStop(1,'#d90429');
+  g.fillStyle=gr; g.shadowColor='rgba(217,4,41,.55)'; g.shadowBlur=6; g.fill();
+});
+const texEtincelle = spriteCanvas(g=>{
+  const gr=g.createRadialGradient(64,64,2,64,64,60);
+  gr.addColorStop(0,'rgba(255,246,214,1)'); gr.addColorStop(.35,'rgba(232,207,143,.85)');
+  gr.addColorStop(1,'rgba(232,207,143,0)');
+  g.fillStyle=gr; g.fillRect(0,0,128,128);
+});
+const texFlamme = spriteCanvas(g=>{
+  const gr=g.createRadialGradient(64,78,4,64,64,58);
+  gr.addColorStop(0,'rgba(255,252,230,1)'); gr.addColorStop(.3,'rgba(255,205,110,.95)');
+  gr.addColorStop(.65,'rgba(255,140,50,.45)'); gr.addColorStop(1,'rgba(255,120,40,0)');
+  g.fillStyle=gr; g.beginPath(); g.ellipse(64,62,30,52,0,0,7); g.fill();
+});
+const texVapeur = spriteCanvas(g=>{
+  const gr=g.createRadialGradient(64,64,4,64,64,62);
+  gr.addColorStop(0,'rgba(255,255,255,.5)'); gr.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=gr; g.fillRect(0,0,128,128);
+});
+
+/* ================= Matériaux ================= */
+const TEINTES_PEAU = ['#f0bd8e','#e2a173','#d18f5c','#ad7142','#7f4e2c'];
+const VERNIS = [
+  {nom:'Rouge vif', c:'#c40024'}, {nom:'Rose', c:'#f2789f'}, {nom:'Corail', c:'#ff6f61'},
+  {nom:'Bordeaux', c:'#7b1030'}, {nom:'Nude', c:'#e8bfa5'}, {nom:'Blanc nacré', c:'#fdf6ec'},
+  {nom:'Turquoise', c:'#12b5a5'}, {nom:'Sans vernis', c:'#f3c6b3'}
+];
+const matPeau = new THREE.MeshPhysicalMaterial({
+  color: TEINTES_PEAU[1], roughness: 0.48, metalness: 0,
+  clearcoat: 0.06, clearcoatRoughness: 0.45,          /* brillance d'huile de massage */
+  sheen: 0.15, sheenColor: new THREE.Color(0xffb9a0), sheenRoughness: 0.6, /* subsurface feinte */
+  bumpMap: texPeau, bumpScale: 0.08,
+  vertexColors: true, envMapIntensity: 0.07, specularIntensity: 0.25
+});
+const matOngle = new THREE.MeshPhysicalMaterial({
+  color: VERNIS[0].c, roughness: 0.08, metalness: 0,
+  clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.5  /* vernis glossy */
+});
+const matOr = new THREE.MeshStandardMaterial({color:0xd9a94e, metalness:1, roughness:0.24, envMapIntensity:1.6});
+
+/* ================= Construction géométrique ================= */
+/* Interpolation douce (Catmull-Rom 1D) sur des points-clés [x, valeur] */
+function profil(cles){
+  return x=>{
+    if(x<=cles[0][0]) return cles[0][1];
+    if(x>=cles[cles.length-1][0]) return cles[cles.length-1][1];
+    let i=0; while(cles[i+1][0]<x) i++;
+    const p0=cles[Math.max(0,i-1)], p1=cles[i], p2=cles[i+1], p3=cles[Math.min(cles.length-1,i+2)];
+    const t=(x-p1[0])/(p2[0]-p1[0]);
+    const v0=p0[1],v1=p1[1],v2=p2[1],v3=p3[1];
+    return 0.5*((2*v1)+(-v0+v2)*t+(2*v0-5*v1+4*v2-v3)*t*t+(-v0+3*v1-3*v2+v3)*t*t*t);
+  };
+}
+/* Maillage par anneaux successifs (loft), avec couleurs de sommet */
+function maillageAnneaux(anneaux, couleurs){
+  const parAnneau = anneaux[0].length;
+  const pos=[], col=[], uv=[], idx=[];
+  anneaux.forEach((anneau,i)=>{
+    anneau.forEach((p,j)=>{
+      pos.push(p.x,p.y,p.z);
+      const c = couleurs ? couleurs[i][j] : [1,1,1];
+      col.push(c[0],c[1],c[2]);
+      uv.push(j/(parAnneau-1), i/(anneaux.length-1));
+    });
+  });
+  for(let i=0;i<anneaux.length-1;i++) for(let j=0;j<parAnneau-1;j++){
+    const a=i*parAnneau+j, b=a+1, c=a+parAnneau, d=c+1;
+    idx.push(a,c,b, b,c,d);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col,3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  return geo;
+}
+const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
+
+/* ================= Modèle des pieds =================
+   Corps du pied : sections paramétriques le long de l'axe talon→orteils,
+   profils interpolés en douceur (largeur, cou-de-pied, voûte plantaire).
+   Orteils : tubes effilés courbés avec articulations + ongles vernis.   */
+const PROFIL_LARGEUR = profil([[-1.52,.04],[-1.44,.23],[-1.28,.30],[-1.05,.29],[-.8,.275],[-.45,.30],[-.05,.345],[.35,.41],[.7,.45],[1.0,.44],[1.22,.415],[1.38,.36],[1.5,.22],[1.56,.05]]);
+const PROFIL_DESSUS  = profil([[-1.52,.10],[-1.44,.42],[-1.28,.58],[-1.05,.72],[-.8,.76],[-.45,.67],[-.05,.55],[.35,.45],[.7,.385],[1.0,.345],[1.22,.31],[1.38,.25],[1.5,.15],[1.56,.05]]);
+const PROFIL_CENTRE  = profil([[-1.52,.30],[-1.44,.24],[-1.28,.185],[-1.05,.175],[-.8,.18],[-.45,.205],[-.05,.215],[.35,.185],[.7,.165],[1.0,.165],[1.25,.175],[1.42,.19],[1.54,.21],[1.6,.22]]);
+const PROFIL_VOUTE   = profil([[-1.5,0],[-1.1,0],[-.7,.10],[-.25,.21],[.15,.17],[.5,.05],[.8,0],[1.6,0]]);
+
+function geometrieCorpsPied(side, NZ=110, NT=48){
+  const anneaux=[], couleurs=[];
+  for(let i=0;i<NZ;i++){
+    const z = -1.52 + (3.12)*i/(NZ-1);
+    const w=PROFIL_LARGEUR(z), h=PROFIL_DESSUS(z), cy=PROFIL_CENTRE(z), voute=PROFIL_VOUTE(z);
+    const anneau=[], cols=[];
+    for(let j=0;j<=NT;j++){
+      const t=j/NT*Math.PI*2, cx=Math.cos(t), sy=Math.sin(t);
+      const x = Math.sign(cx)*Math.pow(Math.abs(cx),0.72)*w;
+      let y;
+      if(sy>=0){
+        y = cy + Math.pow(sy,0.85)*h;
+        /* arête du cou-de-pied près de la cheville */
+        const arete = Math.exp(-Math.pow((z+0.85)/0.55,2)) * Math.exp(-Math.pow(cx/0.5,2));
+        y += arete*0.015*sy;
+      }else{
+        const medial = clamp(-side*cx,0,1);
+        const releve = voute*(0.25+0.75*Math.pow(medial,1.4))*Math.abs(sy);
+        y = cy - Math.pow(Math.abs(sy),1.7)*0.145 + releve;
+      }
+      anneau.push(V3(x,y,z));
+      /* couleurs : plante rosée, coussinets plus roses, dessus lumineux */
+      const dessous = sy<0 ? Math.pow(Math.abs(sy),1.6) : 0;
+      const coussinet = (z<-0.95||z>0.45) ? 1 : 0.45;
+      const rose = dessous*coussinet;
+      const blush = sy>0 ? clamp((z-0.7)/0.8,0,1)*0.18*sy : 0;
+      const ombre=1-0.10*(1-Math.abs(sy));
+      cols.push([ombre, ombre*(1-0.38*rose-0.05*blush), ombre*(1-0.44*rose-0.02*blush)]);
+    }
+    anneaux.push(anneau); couleurs.push(cols);
+  }
+  return maillageAnneaux(anneaux, couleurs);
+}
+
+const ORTEILS = [ /* du gros orteil au petit : position, longueur, rayon, hauteur, départ */
+  {m:-0.285, L:0.74, r:0.140, y:0.20,  z:1.20},
+  {m:-0.092, L:0.67, r:0.102, y:0.19,  z:1.27},
+  {m: 0.072, L:0.60, r:0.095, y:0.185, z:1.26},
+  {m: 0.218, L:0.50, r:0.087, y:0.175, z:1.21},
+  {m: 0.338, L:0.39, r:0.074, y:0.16,  z:1.12}
+];
+function cheminOrteil(def, s){
+  return V3(0, 0.055*Math.sin(s*Math.PI*0.72) - 0.15*s*s, def.L*s);
+}
+function geometrieOrteil(def, NS=26, NT=24){
+  const anneaux=[], couleurs=[];
+  for(let i=0;i<NS;i++){
+    const s=i/(NS-1)*1.07;
+    const centre=cheminOrteil(def, Math.min(s,1));
+    if(s>1) centre.z += def.L*(s-1);
+    const avant=cheminOrteil(def, clamp(s+0.02,0,1)), arriere=cheminOrteil(def, clamp(s-0.02,0,1));
+    const tangente=avant.clone().sub(arriere).normalize();
+    const cote=V3(1,0,0);
+    const haut=new THREE.Vector3().crossVectors(tangente,cote).normalize().negate();
+    let r=def.r*(1-0.24*Math.min(s,1))*(1+0.05*Math.sin(Math.min(s,1)*Math.PI*2.1));
+    if(s>0.93) r*=Math.max(0.03, Math.cos((s-0.93)/0.14*Math.PI/2));
+    const anneau=[], cols=[];
+    for(let j=0;j<=NT;j++){
+      const t=j/NT*Math.PI*2, cx=Math.cos(t), sy=Math.sin(t);
+      const p=centre.clone()
+        .addScaledVector(cote, cx*r)
+        .addScaledVector(haut, sy*r*(sy<0?0.72:0.92));
+      anneau.push(p);
+      const dessous=sy<0?Math.pow(Math.abs(sy),1.5):0;
+      const bout=clamp((s-0.75)/0.25,0,1)*0.35;
+      cols.push([1, 1-0.22*dessous-0.10*bout, 1-0.27*dessous-0.08*bout]);
+    }
+    anneaux.push(anneau); couleurs.push(cols);
+  }
+  return maillageAnneaux(anneaux, couleurs);
+}
+function geometrieMollet(NS=40, NT=32){
+  const points=[V3(0,0.58,-1.02),V3(0,0.88,-1.72),V3(0,1.32,-2.55),V3(0,1.78,-3.65),V3(0,2.2,-4.8)];
+  const rayons=[0.26,0.31,0.385,0.375,0.34];
+  const courbe=new THREE.CatmullRomCurve3(points);
+  const anneaux=[], couleurs=[];
+  for(let i=0;i<NS;i++){
+    const s=i/(NS-1), centre=courbe.getPoint(s), tangente=courbe.getTangent(s);
+    const cote=V3(1,0,0);
+    const haut=new THREE.Vector3().crossVectors(tangente,cote).normalize().negate();
+    const r=lerp(rayons[Math.min(3,Math.floor(s*4))], rayons[Math.min(4,Math.floor(s*4)+1)], smooth((s*4)%1));
+    const anneau=[], cols=[];
+    for(let j=0;j<=NT;j++){
+      const t=j/NT*Math.PI*2;
+      anneau.push(centre.clone().addScaledVector(cote,Math.cos(t)*r).addScaledVector(haut,Math.sin(t)*r*0.94));
+      cols.push([1,0.99,0.98]);
+    }
+    anneaux.push(anneau); couleurs.push(cols);
+  }
+  return maillageAnneaux(anneaux, couleurs);
+}
+
+const pieds=[];           /* {groupe, corps, orteils[], deformables[], bracelet, baseRot...} */
+const ciblesRaycast=[];   /* meshes massables */
+function construirePied(side, index){
+  const groupe=new THREE.Group();
+  const deformables=[];
+  const corps=new THREE.Mesh(geometrieCorpsPied(side), matPeau);
+  corps.castShadow=true; corps.receiveShadow=true;
+  corps.userData={pied:index, partie:'corps'};
+  groupe.add(corps); deformables.push(corps);
+  const proxyCorps=new THREE.Mesh(geometrieCorpsPied(side,26,16),
+    new THREE.MeshBasicMaterial({visible:false}));
+  proxyCorps.userData={pied:index, partie:'corps'};
+  groupe.add(proxyCorps); ciblesRaycast.push(proxyCorps);
+
+  const mollet=new THREE.Mesh(geometrieMollet(), matPeau);
+  mollet.castShadow=true; mollet.userData={pied:index, partie:'mollet'};
+  groupe.add(mollet);
+  const proxyMollet=new THREE.Mesh(geometrieMollet(12,10),
+    new THREE.MeshBasicMaterial({visible:false}));
+  proxyMollet.userData={pied:index, partie:'mollet'};
+  groupe.add(proxyMollet); ciblesRaycast.push(proxyMollet);
+
+  const orteils=[];
+  ORTEILS.forEach((def,k)=>{
+    const pivot=new THREE.Group();
+    pivot.position.set(side*def.m, def.y, def.z);
+    pivot.rotation.y = side*(k-1)*0.022;      /* léger éventail */
+    const mesh=new THREE.Mesh(geometrieOrteil(def), matPeau);
+    mesh.castShadow=true; mesh.userData={pied:index, partie:'orteil', orteil:k};
+    pivot.add(mesh); groupe.add(pivot);
+    deformables.push(mesh);
+    const proxyOrteil=new THREE.Mesh(geometrieOrteil(def,10,10),
+      new THREE.MeshBasicMaterial({visible:false}));
+    proxyOrteil.userData={pied:index, partie:'orteil', orteil:k};
+    pivot.add(proxyOrteil); ciblesRaycast.push(proxyOrteil);
+    /* ongle vernis : dôme aplati épousant le bout de l'orteil */
+    const sOngle=0.80, centre=cheminOrteil(def,sOngle);
+    const ongle=new THREE.Mesh(new THREE.SphereGeometry(1,28,18,0,Math.PI*2,0,Math.PI/2), matOngle);
+    const rO=def.r*(1-0.16*sOngle);
+    ongle.scale.set(rO*0.70, rO*0.23, def.L*(k===0?0.20:0.16));
+    ongle.position.set(0, centre.y + rO*0.66, centre.z + def.L*0.05);
+    ongle.rotation.x = 0.30;                   /* suit la courbure descendante */
+    ongle.castShadow=false;
+    pivot.add(ongle);
+    orteils.push({pivot, mesh, ongle, curl:0, curlVel:0});
+  });
+
+  /* fine chaîne de cheville dorée + breloques */
+  const bracelet=new THREE.Group();
+  const chaine=new THREE.Mesh(new THREE.TorusGeometry(0.29,0.011,10,64), matOr);
+  chaine.rotation.x=Math.PI/2-0.42; chaine.position.set(0,0.70,-0.98);
+  bracelet.add(chaine);
+  for(let k=0;k<7;k++){
+    const a=Math.PI*1.5+(k-3)*0.34; /* bas de l'anneau, côté visible */
+    const perle=new THREE.Mesh(new THREE.SphereGeometry(k===3?0.030:0.019,12,10), matOr);
+    perle.position.set(Math.cos(a)*0.29, Math.sin(a)*0.29, 0);
+    chaine.add(perle);
+  }
+  bracelet.visible = (side>0);               /* pied droit, comme la référence */
+  groupe.add(bracelet);
+
+  deformables.forEach(m=>{
+    m.userData.base = m.geometry.attributes.position.array.slice();
+  });
+  const pied={groupe, corps, mollet, orteils, deformables, bracelet, side,
+    dent:{centre:new THREE.Vector3(), normale:new THREE.Vector3(0,1,0), profondeur:0, vitesse:0, cible:0, rayon:0.42, actif:false},
+    tremble:0, wiggle:0};
+  pieds.push(pied);
+  return pied;
+}
+const piedGauche=construirePied(-1,0), piedDroit=construirePied(1,1);
+/* Pose gracieuse : pieds allongés vers la caméra, chevilles proches, pied droit avancé */
+piedGauche.groupe.position.set(-0.62, 0.94, -0.26);
+piedGauche.groupe.rotation.set(-0.35, -0.10, 0.03);
+piedDroit.groupe.position.set(0.54, 1.03, 0.28);
+piedDroit.groupe.rotation.set(-0.41, -0.07, -0.02);
+pieds.forEach(p=>{
+  p.basePos=p.groupe.position.clone(); p.baseRot=p.groupe.rotation.clone();
+  scene.add(p.groupe);
+});
+
+/* ================= Décor : spa lumineux marbre clair ================= */
+const matMarbre=new THREE.MeshPhysicalMaterial({map:texMarbre, color:0xe9dcc4, roughness:0.2, metalness:0,
+  clearcoat:0.7, clearcoatRoughness:0.18, envMapIntensity:0.9});
+texMarbre.repeat.set(3,3);
+const sol=new THREE.Mesh(new THREE.PlaneGeometry(34,34), matMarbre);
+sol.rotation.x=-Math.PI/2; sol.position.y=0.28; sol.receiveShadow=true; scene.add(sol);
+
+const plateforme=new THREE.Mesh(new RoundedBoxGeometry(5.3,0.52,4.0,4,0.09), matMarbre);
+plateforme.position.set(0,0.54,-0.3); plateforme.receiveShadow=true; plateforme.castShadow=true; scene.add(plateforme);
+[[0,1.72,5.34,0.05],[0,-2.32,5.34,0.05],[-2.67,-0.3,0.05,4.04],[2.67,-0.3,0.05,4.04]].forEach(([x,z,lx,lz])=>{
+  const bande=new THREE.Mesh(new THREE.BoxGeometry(lx,0.05,lz), matOr);
+  bande.position.set(x,0.795,z); scene.add(bande);
+});
+
+/* coussin rouleau ivoire sous les chevilles */
+const matTissu=new THREE.MeshPhysicalMaterial({color:0xe9d8bc, roughness:0.95, sheen:1,
+  sheenColor:new THREE.Color(0xfff2dd), bumpMap:texPeau, bumpScale:1.4});
+const coussin=new THREE.Mesh(new THREE.CapsuleGeometry(0.34,1.9,8,20), matTissu);
+coussin.rotation.z=Math.PI/2; coussin.position.set(0,0.80,-2.35); coussin.scale.set(0.8,0.62,0.8);
+coussin.castShadow=true; coussin.receiveShadow=true; scene.add(coussin);
+
+/* voile / robe ivoire d'où sortent les jambes (pudique, hors champ) */
+const voile=new THREE.Mesh(new THREE.SphereGeometry(1,40,28), matTissu);
+voile.scale.set(2.1,1.45,1.7); voile.position.set(-0.15,2.85,-4.3);
+voile.castShadow=true; scene.add(voile);
+const voile2=new THREE.Mesh(new THREE.SphereGeometry(1,32,22), matTissu);
+voile2.scale.set(1.35,0.9,1.15); voile2.position.set(1.15,2.2,-3.9); voile2.castShadow=true; scene.add(voile2);
+
+/* voilage lumineux en fond */
+const texVoilage=textureCanvas(512,(g,s)=>{
+  g.fillStyle='#fbf1de'; g.fillRect(0,0,s,s);
+  for(let x=0;x<s;x+=26){
+    const gr=g.createLinearGradient(x,0,x+26,0);
+    gr.addColorStop(0,'rgba(214,192,160,.55)'); gr.addColorStop(.5,'rgba(255,252,244,.15)');
+    gr.addColorStop(1,'rgba(214,192,160,.55)');
+    g.fillStyle=gr; g.fillRect(x,0,26,s);
+  }
+});
+texVoilage.colorSpace=THREE.SRGBColorSpace; texVoilage.repeat.set(3,1);
+const voilage=new THREE.Mesh(new THREE.PlaneGeometry(22,11),
+  new THREE.MeshBasicMaterial({map:texVoilage, color:0xe9d9bd}));
+voilage.position.set(0,4.2,-6.2); scene.add(voilage);
+
+/* roses blanches dans un vase en verre */
+const matFeuille=new THREE.MeshStandardMaterial({color:0x4d7a45, roughness:0.65});
+function rose(x,y,z,ech){
+  const g=new THREE.Group();
+  const matRose=new THREE.MeshPhysicalMaterial({color:0xfff6e8, roughness:0.55, sheen:1,
+    sheenColor:new THREE.Color(0xffe4d6)});
+  const coeur=new THREE.Mesh(new THREE.SphereGeometry(0.13,18,14), matRose);
+  coeur.scale.y=0.85; g.add(coeur);
+  for(let k=0;k<7;k++){
+    const a=k/7*Math.PI*2;
+    const petale=new THREE.Mesh(new THREE.SphereGeometry(0.115,16,12), matRose);
+    petale.scale.set(1,0.42,0.72);
+    petale.position.set(Math.cos(a)*0.13,-0.045,Math.sin(a)*0.13);
+    petale.rotation.y=-a; petale.rotation.z=Math.cos(a)*0.5; petale.rotation.x=-Math.sin(a)*0.5;
+    g.add(petale);
+  }
+  g.position.set(x,y,z); g.scale.setScalar(ech);
+  g.rotation.set((Math.random()-.5)*.7,Math.random()*6,(Math.random()-.5)*.7);
+  g.traverse(o=>{o.castShadow=true});
+  return g;
+}
+const vase=new THREE.Group(); vase.position.set(3.15,0.8,-1.15);
+const verre=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.34,0.95,28,1,true),
+  new THREE.MeshPhysicalMaterial({color:0xeef4ee, transparent:true, opacity:0.32, roughness:0.08,
+    metalness:0, side:THREE.DoubleSide, envMapIntensity:1.4}));
+verre.position.y=0.48; vase.add(verre);
+const fondVase=new THREE.Mesh(new THREE.CylinderGeometry(0.35,0.35,0.06,28), verre.material);
+fondVase.position.y=0.03; vase.add(fondVase);
+for(let k=0;k<9;k++){
+  const a=k/9*Math.PI*2, rayon=0.16+Math.random()*0.34;
+  const hx=Math.cos(a)*rayon, hz=Math.sin(a)*rayon, hy=1.35+Math.random()*0.55;
+  const tige=new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.024,hy,6), matFeuille);
+  tige.position.set(hx/2,hy/2+0.15,hz/2);
+  tige.rotation.z=-hx/hy*0.9; tige.rotation.x=hz/hy*0.9; vase.add(tige);
+  vase.add(rose(hx,hy+0.22,hz,0.95+Math.random()*0.5));
+  const feuille=new THREE.Mesh(new THREE.SphereGeometry(0.16,14,10), matFeuille);
+  feuille.scale.set(1,0.22,0.55);
+  feuille.position.set(hx*1.5,hy-0.25,hz*1.5);
+  feuille.rotation.set(Math.random(),Math.random()*6,Math.random());
+  feuille.castShadow=true; vase.add(feuille);
+}
+scene.add(vase);
+/* plante verte en fond à gauche */
+const plante=new THREE.Group(); plante.position.set(-3.5,0.8,-2.2);
+for(let k=0;k<14;k++){
+  const a=Math.random()*Math.PI*2, h=1.1+Math.random()*1.7;
+  const feuille=new THREE.Mesh(new THREE.SphereGeometry(0.34,14,10), matFeuille);
+  feuille.scale.set(1,0.16,0.5);
+  feuille.position.set(Math.cos(a)*(0.25+Math.random()*0.55),h,Math.sin(a)*(0.25+Math.random()*0.55));
+  feuille.rotation.set((Math.random()-.5)*1.1,Math.random()*6,(Math.random()-.5)*1.1);
+  feuille.castShadow=true; plante.add(feuille);
+  const tige=new THREE.Mesh(new THREE.CylinderGeometry(0.016,0.026,h,6), matFeuille);
+  tige.position.set(feuille.position.x/2,h/2,feuille.position.z/2);
+  tige.rotation.z=-feuille.position.x/h; tige.rotation.x=feuille.position.z/h; plante.add(tige);
+}
+scene.add(plante);
+
+/* bougies */
+const flammes=[];
+function bougie(x,z,h){
+  const g=new THREE.Group(); g.position.set(x,0.8,z);
+  const socle=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.22,0.05,24), matOr);
+  socle.position.y=0.025; g.add(socle);
+  const cire=new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.14,h,24),
+    new THREE.MeshPhysicalMaterial({color:0xfff3df, roughness:0.45, sheen:0.6,
+      sheenColor:new THREE.Color(0xffd9a0)}));
+  cire.position.y=h/2+0.05; cire.castShadow=true; g.add(cire);
+  const flamme=new THREE.Sprite(new THREE.SpriteMaterial({map:texFlamme, transparent:true,
+    blending:THREE.AdditiveBlending, depthWrite:false}));
+  flamme.scale.set(0.22,0.4,1); flamme.position.y=h+0.24; g.add(flamme);
+  flammes.push({sprite:flamme, phase:Math.random()*10});
+  scene.add(g);
+}
+bougie(-2.85,0.9,0.62); bougie(-3.25,0.25,0.42); bougie(2.9,1.25,0.5); bougie(-2.5,-1.7,0.78);
+
+/* bassin d'eau claire avec pétales, devant à gauche */
+const bassin=new THREE.Group(); bassin.position.set(-2.35,0.8,1.95);
+const cuve=new THREE.Mesh(new THREE.CylinderGeometry(0.78,0.62,0.34,36), matMarbre);
+cuve.position.y=0.17; cuve.castShadow=true; cuve.receiveShadow=true; bassin.add(cuve);
+const eau=new THREE.Mesh(new THREE.CircleGeometry(0.7,36),
+  new THREE.MeshPhysicalMaterial({color:0x9fd4cf, transparent:true, opacity:0.78, roughness:0.05,
+    metalness:0, clearcoat:1, envMapIntensity:1.6}));
+eau.rotation.x=-Math.PI/2; eau.position.y=0.325; bassin.add(eau);
+const matPetale=new THREE.MeshStandardMaterial({color:0xf6c9d4, roughness:0.7, side:THREE.DoubleSide});
+for(let k=0;k<10;k++){
+  const p=new THREE.Mesh(new THREE.CircleGeometry(0.075,10), matPetale);
+  const a=Math.random()*6.28, r=Math.random()*0.52;
+  p.position.set(Math.cos(a)*r,0.335,Math.sin(a)*r);
+  p.rotation.set(-Math.PI/2+(Math.random()-.5)*.4,0,Math.random()*6);
+  p.scale.set(1,0.62,1); bassin.add(p);
+}
+scene.add(bassin);
+/* pétales épars sur le marbre */
+for(let k=0;k<16;k++){
+  const p=new THREE.Mesh(new THREE.CircleGeometry(0.07,10), matPetale);
+  p.position.set((Math.random()-.5)*4.6,0.815,(Math.random()-.5)*3.6+0.3);
+  p.rotation.set(-Math.PI/2,0,Math.random()*6); p.scale.set(1,0.62,1);
+  p.receiveShadow=true; scene.add(p);
+}
+/* serviettes pliées */
+[[2.55,-0.15,0.16,0xfdf8ee],[2.55,-0.15,0.42,0xf3e3cf]].forEach(([x,z,y,c])=>{
+  const s=new THREE.Mesh(new RoundedBoxGeometry(0.95,0.24,0.7,3,0.09),
+    new THREE.MeshPhysicalMaterial({color:c, roughness:0.95, sheen:1, sheenColor:new THREE.Color(0xffffff)}));
+  s.position.set(x,0.8+y,z); s.rotation.y=0.18; s.castShadow=true; s.receiveShadow=true; scene.add(s);
+});
+
+/* vapeur douce + poussière dorée dans la lumière */
+const vapeurs=[];
+for(let k=0;k<14;k++){
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:texVapeur, transparent:true,
+    opacity:0.035+Math.random()*0.045, depthWrite:false}));
+  sp.position.set(-2.5+(Math.random()-.5)*0.8, 1.2+Math.random()*1.1, 2.0+(Math.random()-.5)*0.8);
+  sp.scale.setScalar(0.45+Math.random()*0.55);
+  scene.add(sp); vapeurs.push({sp, v:0.05+Math.random()*0.07, phase:Math.random()*10});
+}
+const motes=(()=>{ /* points dorés flottants */
+  const n=260, pos=new Float32Array(n*3);
+  for(let i=0;i<n;i++){ pos[i*3]=(Math.random()-.5)*11; pos[i*3+1]=0.6+Math.random()*4.4; pos[i*3+2]=(Math.random()-.5)*8; }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  const pts=new THREE.Points(geo, new THREE.PointsMaterial({map:texEtincelle, size:0.055,
+    transparent:true, opacity:0.55, depthWrite:false, blending:THREE.AdditiveBlending, color:0xffe2a8}));
+  scene.add(pts); return pts;
+})();
+
+/* ================= Particules cœurs / étincelles ================= */
+const particules=[];
+for(let k=0;k<70;k++){
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:texCoeur, transparent:true, depthWrite:false}));
+  sp.visible=false; scene.add(sp);
+  particules.push({sp, vie:0, vel:new THREE.Vector3(), rot:0});
+}
+let particuleIdx=0;
+function emettre(position, coeur=true, nombre=1){
+  for(let k=0;k<nombre;k++){
+    const p=particules[particuleIdx++%particules.length];
+    p.sp.material.map = coeur?texCoeur:texEtincelle;
+    p.sp.position.copy(position).add(V3((Math.random()-.5)*.3,(Math.random()-.5)*.2,(Math.random()-.5)*.3));
+    p.vel.set((Math.random()-.5)*.35, 0.55+Math.random()*0.5, (Math.random()-.5)*.35);
+    p.vie=1; p.rot=(Math.random()-.5)*2.4;
+    p.sp.scale.setScalar(coeur?0.20+Math.random()*0.14:0.16+Math.random()*0.16);
+    p.sp.visible=true;
+  }
+}
+
+/* ================= Sons doux synthétisés ================= */
+const AudioSpa={
+  ctx:null, master:null, actif:true, dernierFrottement:0,
+  demarrer(){
+    if(this.ctx) { if(this.ctx.state==='suspended') this.ctx.resume(); return; }
+    const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+    this.ctx=new AC();
+    this.master=this.ctx.createGain(); this.master.gain.value=0.8;
+    this.master.connect(this.ctx.destination);
+    /* nappe d'ambiance spa : accord doux qui respire */
+    const filtre=this.ctx.createBiquadFilter(); filtre.type='lowpass'; filtre.frequency.value=720;
+    const gainNappe=this.ctx.createGain(); gainNappe.gain.value=0.035;
+    filtre.connect(gainNappe); gainNappe.connect(this.master);
+    [220,277.18,329.63,440].forEach((f,i)=>{
+      const o=this.ctx.createOscillator(); o.type='sine'; o.frequency.value=f;
+      const g=this.ctx.createGain(); g.gain.value=0.5/(i+1);
+      const lfo=this.ctx.createOscillator(); lfo.frequency.value=0.05+i*0.023;
+      const lfoG=this.ctx.createGain(); lfoG.gain.value=0.22/(i+1);
+      lfo.connect(lfoG); lfoG.connect(g.gain);
+      o.connect(g); g.connect(filtre); o.start(); lfo.start();
+    });
+    /* filet d'eau */
+    const bruit=this.bruitBuffer();
+    const src=this.ctx.createBufferSource(); src.buffer=bruit; src.loop=true;
+    const bp=this.ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1900; bp.Q.value=0.6;
+    const gEau=this.ctx.createGain(); gEau.gain.value=0.012;
+    src.connect(bp); bp.connect(gEau); gEau.connect(this.master); src.start();
+  },
+  bruitBuffer(){
+    if(this._bruit) return this._bruit;
+    const len=this.ctx.sampleRate*2, buf=this.ctx.createBuffer(1,len,this.ctx.sampleRate);
+    const d=buf.getChannelData(0); let dernier=0;
+    for(let i=0;i<len;i++){ const blanc=Math.random()*2-1; dernier=(dernier+0.04*blanc)/1.04; d[i]=dernier*3.2; }
+    return this._bruit=buf;
+  },
+  frottement(intensite){
+    if(!this.ctx||!this.actif) return;
+    const t=this.ctx.currentTime;
+    if(t-this.dernierFrottement<0.09) return;
+    this.dernierFrottement=t;
+    const src=this.ctx.createBufferSource(); src.buffer=this.bruitBuffer();
+    src.playbackRate.value=0.7+Math.random()*0.5;
+    const bp=this.ctx.createBiquadFilter(); bp.type='bandpass';
+    bp.frequency.value=420+Math.random()*380; bp.Q.value=1.1;
+    const g=this.ctx.createGain();
+    g.gain.setValueAtTime(0,t);
+    g.gain.linearRampToValueAtTime(clamp(intensite,0.01,0.16),t+0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+0.24);
+    src.connect(bp); bp.connect(g); g.connect(this.master);
+    src.start(t,Math.random()*1.4,0.3);
+  },
+  tintement(niveau=0){
+    if(!this.ctx||!this.actif) return;
+    const gammes=[523.25,587.33,659.25,783.99,880,1046.5,1318.5];
+    const f=gammes[clamp(niveau,0,gammes.length-1)];
+    [f,f*2].forEach((freq,i)=>{
+      const o=this.ctx.createOscillator(); o.type='sine'; o.frequency.value=freq;
+      const g=this.ctx.createGain(); const t=this.ctx.currentTime;
+      g.gain.setValueAtTime(i?0.015:0.07,t);
+      g.gain.exponentialRampToValueAtTime(0.0001,t+1.1);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t+1.15);
+    });
+  },
+  soupir(){ /* petit soupir de détente : souffle filtré descendant */
+    if(!this.ctx||!this.actif) return;
+    const t=this.ctx.currentTime;
+    const src=this.ctx.createBufferSource(); src.buffer=this.bruitBuffer();
+    const bp=this.ctx.createBiquadFilter(); bp.type='bandpass'; bp.Q.value=2.2;
+    bp.frequency.setValueAtTime(950,t);
+    bp.frequency.exponentialRampToValueAtTime(480,t+0.55);
+    const g=this.ctx.createGain();
+    g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.05,t+0.14);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+0.6);
+    src.connect(bp); bp.connect(g); g.connect(this.master); src.start(t,0.3,0.7);
+  }
+};
+
+/* ================= Jeu ================= */
+const DEMANDES=[
+  {zone:'voute',   texte:'Masse la voûte plantaire', geste:'circulaire', astuce:'gestes en cercles sous le pied'},
+  {zone:'orteils', texte:'Malaxe les orteils',       geste:'petrir',     astuce:'pétris-les un par un'},
+  {zone:'talon',   texte:'Pétris le talon',          geste:'petrir',     astuce:'appuie et malaxe en profondeur'},
+  {zone:'dessus',  texte:'Caresse le dessus du pied',geste:'caresse',    astuce:'longs gestes doux vers les orteils'},
+  {zone:'avant',   texte:'Masse les coussinets',     geste:'circulaire', astuce:'cercles sous l’avant-pied'},
+  {zone:'cheville',texte:'Masse la cheville',        geste:'circulaire', astuce:'tourne autour de la cheville'}
+];
+const jeu={
+  mode:'accueil', niveau:1, score:0, combo:0, comboTimer:0, meilleurCombo:0,
+  demandes:[], demandeIdx:0, progres:0, tempsRestant:0, tempsTotal:0,
+  detente:0, enCours:false
+};
+function melanger(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+function toast(texte){
+  const t=$('toast'); t.textContent=texte; t.classList.add('visible');
+  clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('visible'),1900);
+}
+function majHUD(){
+  $('score').textContent=Math.round(jeu.score);
+  $('niveau').textContent=jeu.niveau;
+  $('combo').textContent=jeu.combo>=2?`🔥 Combo ×${jeu.combo}`:'';
+  const pct=clamp(jeu.detente,0,100);
+  $('jauge').style.width=pct+'%';
+  $('jauge-texte').textContent=(jeu.mode==='libre'?'PLAISIR ':'DÉTENTE ')+Math.round(pct)+'%';
+  if(jeu.mode==='seance'&&jeu.enCours){
+    const s=Math.max(0,Math.ceil(jeu.tempsRestant));
+    $('temps').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  } else $('temps').textContent='∞';
+}
+function afficherDemande(){
+  const d=jeu.demandes[jeu.demandeIdx];
+  if(!d) return;
+  $('demande').innerHTML=`${d.texte} <span class="astuce">— ${d.astuce}</span>`;
+}
+function demarrerSeance(niveau){
+  jeu.mode='seance'; jeu.niveau=niveau; jeu.score=0; jeu.combo=0; jeu.meilleurCombo=0;
+  const nombre=Math.min(4+niveau, 9);
+  jeu.demandes=[]; 
+  while(jeu.demandes.length<nombre) jeu.demandes.push(...melanger([...DEMANDES]));
+  jeu.demandes=jeu.demandes.slice(0,nombre);
+  jeu.demandeIdx=0; jeu.progres=0; jeu.detente=0;
+  jeu.tempsTotal=jeu.tempsRestant=55+nombre*16-niveau*4;
+  jeu.enCours=true;
+  $('ecran-accueil').classList.add('cache'); $('ecran-fin').classList.add('cache');
+  afficherDemande(); majHUD();
+  toast('Séance '+niveau+' 🌹');
+  AudioSpa.demarrer();
+}
+function demarrerLibre(){
+  jeu.mode='libre'; jeu.score=0; jeu.combo=0; jeu.detente=18; jeu.enCours=true;
+  $('ecran-accueil').classList.add('cache'); $('ecran-fin').classList.add('cache');
+  $('demande').innerHTML='Mode libre 🕊️ <span class="astuce">malaxe comme tu veux, sans chrono</span>';
+  majHUD(); AudioSpa.demarrer();
+}
+function terminerSeance(reussie){
+  jeu.enCours=false;
+  const bonusTemps=reussie?Math.round(jeu.tempsRestant*4):0;
+  jeu.score+=bonusTemps;
+  const seuil=jeu.demandes.length*260;
+  const etoiles=!reussie?0:(jeu.score>seuil*1.45?3:(jeu.score>seuil*1.05?2:1));
+  $('etoiles').innerHTML=[1,2,3].map(i=>`<span class="${i<=etoiles?'pleine':''}">★</span>`).join('');
+  const meilleur=+(localStorage.getItem('spa-pieds-meilleur')||0);
+  if(jeu.score>meilleur) localStorage.setItem('spa-pieds-meilleur',Math.round(jeu.score));
+  $('fin-texte').innerHTML=reussie
+    ?`Léa est complètement détendue 😌<br>Score <b>${Math.round(jeu.score)}</b> (bonus temps +${bonusTemps}) · meilleur combo ×${jeu.meilleurCombo}<br>Record : <b>${Math.max(meilleur,Math.round(jeu.score))}</b>`
+    :`Le temps est écoulé, Léa n’est pas encore tout à fait détendue…<br>Score <b>${Math.round(jeu.score)}</b> · record : <b>${Math.max(meilleur,Math.round(jeu.score))}</b>`;
+  $('btn-suivant').style.display=reussie?'':'none';
+  $('ecran-fin').classList.remove('cache');
+  if(reussie){ AudioSpa.soupir(); for(let k=0;k<5;k++) setTimeout(()=>AudioSpa.tintement(k+2),k*140); }
+  majHUD();
+}
+function demandeSuivante(){
+  jeu.demandeIdx++; jeu.progres=0;
+  AudioSpa.soupir(); AudioSpa.tintement(3);
+  if(jeu.demandeIdx>=jeu.demandes.length){ jeu.detente=100; terminerSeance(true); }
+  else { afficherDemande(); toast('Mmmh… parfait 😌'); }
+}
+/* Zone massée d'après le point de contact local */
+function zoneDuContact(mesh, pointLocal, normaleLocale){
+  if(mesh.userData.partie==='orteil') return 'orteils';
+  if(mesh.userData.partie==='mollet') return 'cheville';
+  const z=pointLocal.z, dessous=normaleLocale.y<-0.25;
+  if(z<-0.92) return pointLocal.y>0.60?'cheville':'talon';
+  if(dessous){
+    if(z>0.50) return 'avant';
+    if(z<-0.68) return 'talon';
+    return 'voute';
+  }
+  if(z<-0.55) return 'cheville';
+  return 'dessus';
+}
+
+/* ================= Caméra ================= */
+const cam={cible:V3(0,1.10,0.35), az:0.34, pol:0.97, rayon:rayonSelonFormat(4.5),
+  azC:0.34, polC:0.97, rayonC:rayonSelonFormat(4.5)};
+function rayonSelonFormat(base){
+  const a=innerWidth/innerHeight;
+  return base*(a<0.75?1.38:(a<1.1?1.2:1));
+}
+const VUES={
+  dessus:{az:0.30, pol:0.80, rayon:4.6},
+  plante:{az:-0.08, pol:1.64, rayon:4.35},
+  profil:{az:1.18, pol:1.20, rayon:4.6}
+};
+function appliquerCamera(dt=0.016){
+  const k=1-Math.exp(-dt*5.5);
+  cam.az=lerp(cam.az,cam.azC,k); cam.pol=lerp(cam.pol,cam.polC,k);
+  cam.rayon=lerp(cam.rayon,cam.rayonC,k);
+  const sp=Math.sin(cam.pol);
+  camera.position.set(
+    cam.cible.x+cam.rayon*sp*Math.sin(cam.az),
+    cam.cible.y+cam.rayon*Math.cos(cam.pol),
+    cam.cible.z+cam.rayon*sp*Math.cos(cam.az));
+  camera.lookAt(cam.cible);
+}
+
+/* ================= Interaction : malaxer / caméra ================= */
+const raycaster=new THREE.Raycaster();
+const pointeurs=new Map();
+let massage=null;      /* {pied, zone, pointMonde, normaleMonde, dernierX/Y, echantillons[], bonTemps} */
+let orbite=null;       /* {dernierX, dernierY} */
+let pincement=null;    /* {dist, rayon} */
+const el=renderer.domElement;
+
+function lancerRayon(x,y){
+  const ndc=new THREE.Vector2((x/innerWidth)*2-1, -(y/innerHeight)*2+1);
+  raycaster.setFromCamera(ndc,camera);
+  const hits=raycaster.intersectObjects(ciblesRaycast,false);
+  return hits[0]||null;
+}
+function majContact(hit){
+  const pied=pieds[hit.object.userData.pied];
+  const pointLocal=hit.object.worldToLocal(hit.point.clone());
+  const normaleLocale=hit.face.normal.clone();
+  massage.pied=pied;
+  massage.zone=zoneDuContact(hit.object,pointLocal,normaleLocale);
+  massage.orteil=hit.object.userData.orteil;
+  massage.pointMonde.lerp(hit.point,0.55);
+  const nMonde=normaleLocale.clone().transformDirection(hit.object.matrixWorld);
+  massage.normaleMonde.lerp(nMonde,0.55).normalize();
+  pied.dent.centre.copy(massage.pointMonde);
+  pied.dent.normale.copy(massage.normaleMonde);
+  pied.dent.actif=true;
+}
+el.addEventListener('pointerdown',e=>{
+  AudioSpa.demarrer();
+  el.setPointerCapture(e.pointerId);
+  pointeurs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pointeurs.size===2){
+    massage=null; orbite=null;
+    const [a,b]=[...pointeurs.values()];
+    pincement={dist:Math.hypot(a.x-b.x,a.y-b.y), rayon:cam.rayonC,
+      cx:(a.x+b.x)/2, cy:(a.y+b.y)/2};
+    pieds.forEach(p=>p.dent.cible=0);
+    return;
+  }
+  if(e.button===2||e.button===1){ orbite={x:e.clientX,y:e.clientY}; return; }
+  const hit=lancerRayon(e.clientX,e.clientY);
+  if(hit){
+    massage={pied:null,zone:null,orteil:undefined,
+      pointMonde:hit.point.clone(), normaleMonde:V3(0,1,0),
+      dernierX:e.clientX, dernierY:e.clientY, vitesse:0, echantillons:[], bonTemps:0, emettreT:0};
+    majContact(hit);
+    const pied=massage.pied;
+    pied.dent.profondeur=Math.max(pied.dent.profondeur,0.02);
+    pied.dent.cible=0.155;
+    if(navigator.vibrate) navigator.vibrate(8);
+  }else{
+    orbite={x:e.clientX,y:e.clientY};
+  }
+});
+el.addEventListener('pointermove',e=>{
+  if(!pointeurs.has(e.pointerId)) return;
+  pointeurs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pincement&&pointeurs.size>=2){
+    const [a,b]=[...pointeurs.values()];
+    const dist=Math.hypot(a.x-b.x,a.y-b.y);
+    cam.rayonC=clamp(pincement.rayon*pincement.dist/Math.max(dist,20),3.1,8.5);
+    const cx=(a.x+b.x)/2, cy=(a.y+b.y)/2;
+    cam.azC-=(cx-pincement.cx)*0.005;
+    cam.polC=clamp(cam.polC-(cy-pincement.cy)*0.005,0.32,2.05);
+    pincement.cx=cx; pincement.cy=cy;
+    return;
+  }
+  if(orbite){
+    cam.azC-=(e.clientX-orbite.x)*0.006;
+    cam.polC=clamp(cam.polC-(e.clientY-orbite.y)*0.006,0.32,2.05);
+    orbite.x=e.clientX; orbite.y=e.clientY;
+    return;
+  }
+  if(massage){
+    const dx=e.clientX-massage.dernierX, dy=e.clientY-massage.dernierY;
+    const distPx=Math.hypot(dx,dy);
+    massage.vitesse=lerp(massage.vitesse,distPx,0.4);
+    massage.dernierX=e.clientX; massage.dernierY=e.clientY;
+    massage.echantillons.push({x:e.clientX,y:e.clientY,t:performance.now()});
+    while(massage.echantillons.length&&performance.now()-massage.echantillons[0].t>1300)
+      massage.echantillons.shift();
+    const maintenant=performance.now();
+    if(maintenant-(massage.dernierRayon||0)>33){
+      massage.dernierRayon=maintenant;
+      const hit=lancerRayon(e.clientX,e.clientY);
+      if(hit) majContact(hit);
+    }
+    const pied=massage.pied;
+    /* pression : appui + mouvement, pulsation de pétrissage */
+    pied.dent.cible=clamp(0.14+massage.vitesse*0.004,0.14,0.26);
+    if(distPx>1.5) AudioSpa.frottement(0.02+distPx*0.004);
+  }
+});
+function finPointeur(e){
+  pointeurs.delete(e.pointerId);
+  if(pointeurs.size<2) pincement=null;
+  if(pointeurs.size===0){
+    if(massage){ massage.pied.dent.cible=0; massage=null; }
+    orbite=null;
+  }
+}
+el.addEventListener('pointerup',finPointeur);
+el.addEventListener('pointercancel',finPointeur);
+el.addEventListener('contextmenu',e=>e.preventDefault());
+el.addEventListener('wheel',e=>{
+  e.preventDefault();
+  cam.rayonC=clamp(cam.rayonC*(1+Math.sign(e.deltaY)*0.09),3.1,10);
+},{passive:false});
+
+/* Reconnaissance du geste : circulaire / pétrir / caresse */
+function facteurTechnique(geste){
+  if(!massage||massage.echantillons.length<5) return 0.55;
+  const ech=massage.echantillons;
+  let angleTotal=0, inversions=0, chemin=0, dirPrec=null;
+  for(let i=1;i<ech.length;i++){
+    const dx=ech[i].x-ech[i-1].x, dy=ech[i].y-ech[i-1].y;
+    const d=Math.hypot(dx,dy); if(d<2) continue;
+    chemin+=d;
+    const dir=Math.atan2(dy,dx);
+    if(dirPrec!==null){
+      let da=dir-dirPrec;
+      while(da>Math.PI)da-=Math.PI*2; while(da<-Math.PI)da+=Math.PI*2;
+      angleTotal+=da;
+      if(Math.abs(da)>2.2) inversions++;
+    }
+    dirPrec=dir;
+  }
+  if(geste==='circulaire') return clamp(0.45+Math.abs(angleTotal)/5.5,0.45,1.35);
+  if(geste==='petrir') return clamp(0.5+inversions*0.16+massage.vitesse*0.012,0.5,1.35);
+  /* caresse : gestes longs et réguliers */
+  return clamp(0.5+chemin/420,0.5,1.25);
+}
+
+/* ================= Déformation élastique (malaxage) ================= */
+const _v=new THREE.Vector3(), _n=new THREE.Vector3(), _q=new THREE.Quaternion();
+function majDeformation(pied,dt){
+  const dent=pied.dent;
+  /* ressort « jelly » : enfoncement puis rebond oscillant */
+  const raideur=110, amortissement=dent.cible>0?13:5.2;
+  dent.vitesse+=((dent.cible-dent.profondeur)*raideur-dent.vitesse*amortissement)*dt;
+  dent.profondeur+=dent.vitesse*dt;
+  if(Math.abs(dent.profondeur)<0.0015&&dent.cible===0){
+    if(dent.actif){ restaurer(pied); dent.actif=false; dent.profondeur=0; dent.vitesse=0; }
+    return;
+  }
+  dent.actif=true;
+  for(const mesh of pied.deformables){
+    const centreLocal=mesh.worldToLocal(_v.copy(dent.centre));
+    mesh.getWorldQuaternion(_q).invert();
+    const normaleLocale=_n.copy(dent.normale).applyQuaternion(_q).normalize();
+    const pos=mesh.geometry.attributes.position, base=mesh.userData.base;
+    const r=dent.rayon, r2=r*2.3;
+    for(let i=0;i<pos.count;i++){
+      const bx=base[i*3],by=base[i*3+1],bz=base[i*3+2];
+      const dx=bx-centreLocal.x,dy=by-centreLocal.y,dz=bz-centreLocal.z;
+      const d2=dx*dx+dy*dy+dz*dz;
+      if(d2>r2*r2){ pos.setXYZ(i,bx,by,bz); continue; }
+      const d=Math.sqrt(d2);
+      const creux=Math.exp(-(d/r)*(d/r));
+      const anneau=Math.exp(-Math.pow((d-r*1.25)/(r*0.55),2));
+      const dep=-dent.profondeur*creux+dent.profondeur*0.34*anneau; /* enfonce + renfle autour */
+      pos.setXYZ(i,bx+normaleLocale.x*dep,by+normaleLocale.y*dep,bz+normaleLocale.z*dep);
+    }
+    pos.needsUpdate=true;
+    mesh.geometry.computeVertexNormals();
+  }
+}
+function restaurer(pied){
+  for(const mesh of pied.deformables){
+    mesh.geometry.attributes.position.array.set(mesh.userData.base);
+    mesh.geometry.attributes.position.needsUpdate=true;
+    mesh.geometry.computeVertexNormals();
+  }
+}
+
+/* ================= Score pendant le massage ================= */
+function majMassage(dt){
+  if(!massage||!jeu.enCours) return;
+  const mouvement=clamp(massage.vitesse/9,0.25,1.6); /* même immobile, la pression compte un peu */
+  massage.vitesse*=Math.pow(0.02,dt); /* décroissance */
+  let bonneZone=false, facteur=0.6;
+  if(jeu.mode==='seance'){
+    const demande=jeu.demandes[jeu.demandeIdx];
+    const voisines={voute:['avant','talon'],avant:['voute','orteils'],talon:['voute','cheville'],
+      cheville:['talon','dessus'],dessus:['cheville','orteils'],orteils:['avant','dessus']};
+    const exacte=!!demande&&massage.zone===demande.zone;
+    if(exacte) massage.dernierBon=performance.now();
+    const grace=performance.now()-(massage.dernierBon||0)<950; /* le geste déborde un peu : toléré */
+    bonneZone=!!demande&&(exacte||voisines[demande.zone].includes(massage.zone)||grace);
+    facteur=facteurTechnique(demande?demande.geste:'circulaire');
+    if(demande&&!exacte) facteur*=0.55; /* zone voisine ou débordement : progrès réduit */
+  }else bonneZone=true;
+  const pied=massage.pied;
+  if(bonneZone){
+    massage.bonTemps+=dt;
+    jeu.comboTimer=2.6;
+    if(massage.bonTemps>2.1){
+      massage.bonTemps=0;
+      jeu.combo=Math.min(jeu.combo+1,9);
+      jeu.meilleurCombo=Math.max(jeu.meilleurCombo,jeu.combo);
+      if(jeu.combo>=2){ AudioSpa.tintement(jeu.combo); toast('Combo ×'+jeu.combo+' 🔥'); }
+    }
+    const gain=dt*mouvement*facteur;
+    jeu.score+=gain*14*(1+jeu.combo*0.22);
+    if(jeu.mode==='seance'){
+      jeu.progres+=gain/ (2.15+jeu.niveau*0.3);
+      jeu.detente=((jeu.demandeIdx+clamp(jeu.progres,0,1))/jeu.demandes.length)*100;
+      if(jeu.progres>=1){ majHUD(); demandeSuivante(); return; }
+    }else{
+      jeu.detente=clamp(jeu.detente+gain*3.2,0,100);
+    }
+    pied.wiggle=Math.min(pied.wiggle+dt*2.4,1);
+    massage.emettreT-=dt;
+    if(massage.emettreT<=0){
+      massage.emettreT=0.16;
+      emettre(massage.pointMonde, Math.random()<0.55, jeu.combo>=3?2:1);
+    }
+  }else{
+    jeu.score+=dt*mouvement*2.5;
+    if(jeu.mode==='libre') jeu.detente=clamp(jeu.detente+dt*1.1,0,100);
+  }
+  /* orteils qui se recroquevillent de plaisir */
+  if(massage.zone==='orteils'){
+    pied.orteils.forEach((o,k)=>{ o.cible=(k===massage.orteil)?0.85:0.45; });
+  }
+  /* chatouilles de la voûte : frémissement */
+  if(massage.zone==='voute'&&massage.vitesse>7) pied.tremble=Math.min(pied.tremble+dt*5,1);
+  majHUD();
+}
+
+/* ================= Interface ================= */
+$('btn-commencer').onclick=()=>demarrerSeance(1);
+$('btn-commencer-libre').onclick=demarrerLibre;
+$('btn-seance').onclick=()=>demarrerSeance(jeu.niveau);
+$('btn-libre').onclick=demarrerLibre;
+$('btn-suivant').onclick=()=>demarrerSeance(jeu.niveau+1);
+$('btn-rejouer').onclick=()=>demarrerSeance(jeu.niveau);
+$('btn-fin-libre').onclick=demarrerLibre;
+document.querySelectorAll('[data-vue]').forEach(b=>{
+  b.onclick=()=>{ const v=VUES[b.dataset.vue]; cam.azC=v.az; cam.polC=v.pol; cam.rayonC=rayonSelonFormat(v.rayon); };
+});
+$('btn-perso').onclick=()=>$('perso').classList.toggle('ouvert');
+/* pastilles vernis + peau */
+VERNIS.forEach((v,i)=>{
+  const b=document.createElement('button');
+  b.className='pastille'+(i===0?' actif':''); b.title=v.nom; b.style.background=v.c;
+  b.onclick=()=>{
+    matOngle.color.set(v.c);
+    matOngle.roughness=i===VERNIS.length-1?0.32:0.08;
+    document.querySelectorAll('#vernis .pastille').forEach(p=>p.classList.remove('actif'));
+    b.classList.add('actif');
+  };
+  $('vernis').appendChild(b);
+});
+TEINTES_PEAU.forEach((c,i)=>{
+  const b=document.createElement('button');
+  b.className='pastille'+(i===1?' actif':''); b.title='Teinte '+(i+1); b.style.background=c;
+  b.onclick=()=>{
+    matPeau.color.set(c);
+    document.querySelectorAll('#peaux .pastille').forEach(p=>p.classList.remove('actif'));
+    b.classList.add('actif');
+  };
+  $('peaux').appendChild(b);
+});
+$('btn-bracelet').onclick=e=>{
+  const visible=!piedDroit.bracelet.visible;
+  piedDroit.bracelet.visible=visible;
+  e.currentTarget.classList.toggle('actif',visible);
+};
+$('btn-son').onclick=e=>{
+  AudioSpa.actif=!AudioSpa.actif;
+  if(AudioSpa.master) AudioSpa.master.gain.value=AudioSpa.actif?0.8:0;
+  e.currentTarget.textContent=AudioSpa.actif?'🔊 Sons doux':'🔇 Sons doux';
+  e.currentTarget.classList.toggle('actif',AudioSpa.actif);
+};
+
+/* ================= Boucle ================= */
+const horloge=new THREE.Clock();
+let temps=0, fpsMoyen=60, qualiteReduite=false;
+function animer(){
+  requestAnimationFrame(animer);
+  const dtBrut=horloge.getDelta(); const dt=Math.min(dtBrut,0.05);
+  temps+=dt;
+  if(dt>0) fpsMoyen=lerp(fpsMoyen,1/dt,0.03);
+  if(!qualiteReduite&&temps>4&&fpsMoyen<34){
+    qualiteReduite=true; bloomActif=false;
+    renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));
+    composer.setSize(innerWidth,innerHeight);
+  }
+  /* chrono de séance */
+  if(jeu.mode==='seance'&&jeu.enCours){
+    jeu.tempsRestant-=Math.min(dtBrut,0.25);
+    if(jeu.tempsRestant<=0){ jeu.tempsRestant=0; terminerSeance(false); }
+    else if(Math.ceil(jeu.tempsRestant)!==Math.ceil(jeu.tempsRestant+dt)) majHUD();
+  }
+  if(jeu.comboTimer>0){ jeu.comboTimer-=dt; if(jeu.comboTimer<=0&&jeu.combo>0){jeu.combo=0;majHUD();} }
+  if(jeu.mode==='libre'&&jeu.enCours&&!massage)
+    jeu.detente=clamp(jeu.detente-dt*0.55,8,100);
+  majMassage(Math.min(dtBrut,0.25));
+
+  /* vie des pieds : respiration, frémissements, orteils */
+  pieds.forEach((p,idx)=>{
+    majDeformation(p,dt);
+    p.wiggle*=Math.pow(0.12,dt); p.tremble*=Math.pow(0.02,dt);
+    const souffle=Math.sin(temps*1.15+idx*1.7)*0.012;
+    p.groupe.position.y=p.basePos.y+souffle+p.wiggle*0.02*Math.sin(temps*9+idx);
+    p.groupe.rotation.z=p.baseRot.z+Math.sin(temps*0.8+idx*2.1)*0.008
+      +p.wiggle*0.03*Math.sin(temps*7+idx*3)
+      +p.tremble*0.02*Math.sin(temps*46+idx);
+    p.groupe.rotation.x=p.baseRot.x+Math.sin(temps*0.62+idx)*0.01
+      -p.wiggle*0.025*Math.sin(temps*5.2+idx);
+    p.orteils.forEach((o,k)=>{
+      const cible=(o.cible||0)+Math.max(0,Math.sin(temps*0.9+k*1.3+idx*2))*0.05;
+      o.curlVel+=((cible-o.curl)*60-o.curlVel*9)*dt;
+      o.curl+=o.curlVel*dt;
+      o.pivot.rotation.x=o.curl*0.55;
+      if(o.cible) o.cible*=Math.pow(0.25,dt);
+    });
+  });
+  /* décor vivant */
+  flammes.forEach(f=>{
+    const s=1+Math.sin(temps*11+f.phase)*0.13+Math.sin(temps*23+f.phase*2)*0.07;
+    f.sprite.scale.set(0.22*s,0.4*(2-s)*0.92+0.06,1);
+  });
+  bougieLumiere.intensity=5.4+Math.sin(temps*9.3)*0.9+Math.sin(temps*17.7)*0.5;
+  vapeurs.forEach(v=>{
+    v.sp.position.y+=v.v*dt;
+    v.sp.position.x+=Math.sin(temps*0.7+v.phase)*0.05*dt;
+    if(v.sp.position.y>2.9) v.sp.position.y=1.2;
+  });
+  motes.rotation.y=temps*0.012;
+  eau.position.y=0.325+Math.sin(temps*1.6)*0.004;
+  vase.rotation.z=Math.sin(temps*0.55)*0.006;
+  /* particules */
+  particules.forEach(p=>{
+    if(p.vie<=0) return;
+    p.vie-=dt*0.75;
+    p.sp.position.addScaledVector(p.vel,dt);
+    p.vel.y+=dt*0.25;
+    p.sp.material.rotation+=p.rot*dt;
+    p.sp.material.opacity=clamp(p.vie,0,1);
+    if(p.vie<=0) p.sp.visible=false;
+  });
+  appliquerCamera(Math.min(dtBrut,0.1));
+  if(bloomActif) composer.render(); else renderer.render(scene,camera);
+}
+appliquerCamera();
+animer();
+majHUD();
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.fov=camera.aspect<0.75?58:42;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+  composer.setSize(innerWidth,innerHeight);
+  fxaa.material.uniforms.resolution.value.set(1/innerWidth,1/innerHeight);
+});
+
+/* Accès tests automatisés */
+window.__spa={DESIGN_VERSION, jeu, pieds, cam, VUES, demarrerSeance, demarrerLibre, ciblesRaycast, zoneDuContact, terminerSeance,
+  get massage(){return massage}, THREE, scene, camera};
+</script>
+</body>
+</html>

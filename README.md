@@ -26,19 +26,22 @@ la voûte, des cœurs et étincelles accompagnent les combos.
 
 ## Technique
 
-- Fichier unique `index.html`, aucun build. Interface en français, mobile/tablette/desktop.
+- `index.html` + `pieds.glb`, aucun build. Interface en français, mobile/tablette/desktop.
 - Three.js 0.170 (modules ES, importmap jsDelivr épinglé), bloom doux, FXAA, ACES,
   environnement PMREM, ombres douces, qualité adaptative selon les performances.
-- Modèle des pieds v2 sculpté en champ de distance signé (SDF) : ellipsoïdes et
-  capsules effilées fusionnés en union lisse (talon, voûte creusée par soustraction,
-  cou-de-pied galbé, chevilles fines, malléoles, tendon d'Achille, mollets),
-  maillage surface nets, normales analytiques, occlusion et teintes rosées cuites
-  dans les couleurs de sommet, orteils longs et fins séparés par des sillons,
-  ongles en amande vernis glossy épousant le bout des orteils, peau PBR avec
-  brillance d'huile de massage. Les pieds présentent leurs plantes quand on masse
-  la voûte ou les coussinets.
+- Modèle des pieds v3 : vrai modèle 3D sculpté « Pair of Human Feet »
+  (mint.gg, licence **CC0 1.0**, `pieds.glb`, 18 870 triangles, textures PBR),
+  séparé en deux pieds puis resculpté par transformation des sommets au chargement :
+  affinement global, avant-pied resserré, chevilles et mollets effilés en fondu,
+  orteils allongés et affinés, voûte plantaire creusée côté interne, jambes
+  inclinées en diagonale comme la référence. Texture peau retravaillée en canvas
+  (désaturation douce, ombres relevées) pour une peau lumineuse légèrement dorée,
+  brillance d'huile de massage en clearcoat. Ongles en amande de taille normale
+  posés sur chaque orteil après clustering des extrémités, vernis glossy
+  (rouge vif par défaut), fine chaîne de cheville dorée ajustée sur la cheville
+  mesurée. Les pieds présentent leurs plantes quand on masse la voûte ou les coussinets.
 - Déformation élastique du malaxage calculée sur le maillage (enfoncement + renflement
   + rebond), zones sensibles, reconnaissance de gestes (circulaire / pétrir / caresse).
 - Sons synthétisés WebAudio (ambiance spa, frottements, tintements de combo, soupirs).
 - Aucun backend : score et record en `localStorage`.
-- Marqueur de version : `DESIGN_VERSION = "spa-pieds-v2"`.
+- Marqueur de version : `DESIGN_VERSION = "spa-pieds-v3"`.
